@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "foursight-festival-agent"
+version = "0.1.0"
+description = "Conversation-first regional festival intelligence, demand forecasting, approval, and planning agent"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+authors = [{name = "4Sight Project"}]
+keywords = ["festival", "agent", "orchestrator", "demand-forecasting", "public-data"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+]
+
+[project.scripts]
+foursight = "foursight.app:main"
+foursight-morning = "foursight.cli:morning_main"
+
+[tool.setuptools.packages.find]
+include = ["foursight*"]
+
+[tool.setuptools.package-data]
+foursight = ["resources/web/*.html", "resources/data/*.json"]

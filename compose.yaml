@@ -1,0 +1,13 @@
+services:
+  foursight:
+    build: .
+    ports:
+      - "127.0.0.1:8784:8784"
+    environment:
+      FOURSIGHT_ACCESS_TOKEN: ${FOURSIGHT_ACCESS_TOKEN:?Set FOURSIGHT_ACCESS_TOKEN to at least 16 characters}
+    volumes:
+      - foursight-data:/var/lib/foursight
+    restart: unless-stopped
+
+volumes:
+  foursight-data:

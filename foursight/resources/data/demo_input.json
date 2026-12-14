@@ -1,0 +1,50 @@
+{
+  "request": {
+    "region": "서울",
+    "theme": "도심 야간 가족 문화 체험",
+    "target_audience": "가족",
+    "capacity_per_session": 20,
+    "sessions": 4,
+    "budget": 5000000
+  },
+  "festivals": [
+    {
+      "name": "서울빛초롱축제",
+      "venue": "청계천 일대",
+      "description": "도심 야간 빛 전시와 시민 관람형 행사",
+      "source_url": "https://korean.visitkorea.or.kr/",
+      "source_type": "reference"
+    },
+    {
+      "name": "한강페스티벌",
+      "venue": "한강공원 일대",
+      "description": "가족·시민 참여형 야외 문화 프로그램",
+      "source_url": "https://festival.seoul.go.kr/",
+      "source_type": "reference"
+    },
+    {
+      "name": "지역 문화예술 체험주간",
+      "venue": "지역 문화광장",
+      "description": "회차제 가족 공예·공연 체험 프로그램",
+      "source_url": "internal://demo-reference",
+      "source_type": "demo"
+    }
+  ],
+  "analogs": [
+    {
+      "program_attendance": 55,
+      "target_audience": "가족",
+      "source": "시연용 운영대장 A"
+    },
+    {
+      "program_attendance": 72,
+      "target_audience": "가족",
+      "source": "시연용 운영대장 B"
+    },
+    {
+      "program_attendance": 64,
+      "target_audience": "가족",
+      "source": "시연용 운영대장 C"
+    }
+  ]
+}
