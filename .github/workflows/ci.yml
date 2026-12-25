@@ -14,13 +14,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022, macos-14]
+        os: [ubuntu-24.04, windows-2022, macos-15-intel]
         python-version: ["3.9", "3.12"]
     runs-on: ${{ matrix.os }}
     env:
       QT_QPA_PLATFORM: offscreen
     steps:
       - uses: actions/checkout@v5
+      - name: Install Linux desktop runtime
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
@@ -41,7 +44,7 @@ jobs:
             artifact: 4Sight-Linux
           - os: windows-2022
             artifact: 4Sight-Windows
-          - os: macos-14
+          - os: macos-15-intel
             artifact: 4Sight-macOS
     runs-on: ${{ matrix.os }}
     env:
@@ -50,6 +53,9 @@ jobs:
       FOURSIGHT_DATA_DIR: ${{ github.workspace }}/.smoke-data
     steps:
       - uses: actions/checkout@v5
+      - name: Install Linux desktop runtime
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"

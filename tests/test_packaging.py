@@ -19,8 +19,9 @@ class PackagingPortabilityTest(unittest.TestCase):
     def test_ci_builds_installable_desktop_artifacts_on_three_operating_systems(self):
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-        for runner in ("ubuntu-24.04", "windows-2022", "macos-14"):
+        for runner in ("ubuntu-24.04", "windows-2022", "macos-15-intel"):
             self.assertIn(runner, workflow)
+        self.assertIn("sudo apt-get install -y libegl1", workflow)
         self.assertIn("pyinstaller", workflow.lower())
         self.assertIn("upload-artifact", workflow.lower())
         self.assertIn("FOURSIGHT_DESKTOP_SMOKE_TEST", workflow)
