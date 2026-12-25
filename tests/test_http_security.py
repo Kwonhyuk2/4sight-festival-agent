@@ -17,7 +17,9 @@ class HttpSecurityTest(unittest.TestCase):
             validate_bind_security("0.0.0.0", None)
         with self.assertRaises(ValueError):
             validate_bind_security("0.0.0.0", "short")
-        validate_bind_security("0.0.0.0", "0123456789abcdef")
+        with self.assertRaises(ValueError):
+            validate_bind_security("0.0.0.0", "0123456789abcdef")
+        validate_bind_security("0.0.0.0", "0123456789abcdef", {"192.168.1.10"})
 
     def test_post_requires_json_token_same_origin_and_bounded_body(self):
         with tempfile.TemporaryDirectory() as tempdir:
@@ -143,6 +145,46 @@ class HttpSecurityTest(unittest.TestCase):
                         "Content-Type": "application/json",
                         "Host": f"attacker.example:{port}",
                         "Origin": f"http://attacker.example:{port}",
+                    },
+                )
+                response = connection.getresponse()
+                response.read()
+                self.assertEqual(response.status, 403)
+                connection.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+                runtime.database.close()
+                worker.join(2)
+
+    def test_token_does_not_allow_an_attacker_controlled_host_for_html_or_api(self):
+        with tempfile.TemporaryDirectory() as tempdir:
+            runtime = Runtime(Path(tempdir) / "test.db")
+            server = BoundedThreadingHTTPServer(
+                ("127.0.0.1", 0),
+                build_handler(runtime, access_token="0123456789abcdef"),
+            )
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            host, port = server.server_address
+            try:
+                connection = http.client.HTTPConnection(host, port, timeout=2)
+                connection.request("GET", "/", headers={"Host": "evil.example"})
+                response = connection.getresponse()
+                response.read()
+                self.assertEqual(response.status, 403)
+                connection.close()
+
+                connection = http.client.HTTPConnection(host, port, timeout=2)
+                connection.request(
+                    "POST",
+                    "/api/chat",
+                    body=b'{"message":"test"}',
+                    headers={
+                        "Content-Type": "application/json",
+                        "Authorization": "Bearer 0123456789abcdef",
+                        "Origin": "http://evil.example",
+                        "Host": "evil.example",
                     },
                 )
                 response = connection.getresponse()

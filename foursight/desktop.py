@@ -33,22 +33,22 @@ from .app import Runtime
 from .desktop_calendar import FestivalCalendarWidget, festival_date_range
 from .paths import get_data_dir
 
-GREEN = "#167A56"
-GREEN_DARK = "#0B2D22"
-GREEN_SOFT = "#DFF2E9"
-INK = "#16251F"
-MUTED = "#66756F"
-BORDER = "#DCE5E0"
-SURFACE = "#FFFFFF"
-CANVAS = "#F3F7F5"
-AMBER = "#D99527"
+GREEN = "#B44932"
+GREEN_DARK = "#3A1C16"
+GREEN_SOFT = "#F8E4DC"
+INK = "#2B1C18"
+MUTED = "#74635D"
+BORDER = "#E8D9D2"
+SURFACE = "#FFFDFC"
+CANVAS = "#FBF6F1"
+AMBER = "#8A3B29"
 
 APP_STYLE = f"""
 QMainWindow, QWidget#app-root {{ background: {CANVAS}; color: {INK}; }}
 QFrame#sidebar {{ background: {GREEN_DARK}; border: none; }}
 QLabel#brand {{ color: white; font-size: 30px; font-weight: 800; }}
-QLabel#brand-sub {{ color: #9CC9B8; font-size: 10px; font-weight: 700; letter-spacing: 2px; }}
-QListWidget#navigation {{ background: transparent; border: none; color: #C7DDD4; outline: none; font-size: 14px; }}
+QLabel#brand-sub {{ color: #E7B7A8; font-size: 10px; font-weight: 700; letter-spacing: 2px; }}
+QListWidget#navigation {{ background: transparent; border: none; color: #E8CEC5; outline: none; font-size: 14px; }}
 QListWidget#navigation::item {{ padding: 15px 14px; margin: 3px 10px; border-radius: 9px; }}
 QListWidget#navigation::item:selected {{ background: {GREEN}; color: white; font-weight: 700; }}
 QFrame.card {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 14px; }}
@@ -58,10 +58,10 @@ QLabel.muted {{ color: {MUTED}; font-size: 12px; }}
 QPushButton {{ min-height: 38px; padding: 0 16px; border-radius: 8px; border: 1px solid {BORDER}; background: white; color: {INK}; font-weight: 650; }}
 QPushButton:hover {{ border-color: {GREEN}; color: {GREEN}; }}
 QPushButton#primary-button {{ background: {GREEN}; color: white; border: none; }}
-QPushButton#primary-button:disabled {{ background: #AFC7BD; }}
+QPushButton#primary-button:disabled {{ background: #D7B8AD; }}
 QLineEdit {{ min-height: 45px; border: 1px solid {BORDER}; border-radius: 10px; padding: 0 14px; background: white; font-size: 13px; }}
-QTableWidget {{ background: white; border: 1px solid {BORDER}; border-radius: 10px; gridline-color: #EDF2EF; selection-background-color: {GREEN_SOFT}; }}
-QHeaderView::section {{ background: #EDF4F0; border: none; padding: 9px; color: {MUTED}; font-weight: 700; }}
+QTableWidget {{ background: white; border: 1px solid {BORDER}; border-radius: 10px; gridline-color: #F1E8E3; selection-background-color: {GREEN_SOFT}; }}
+QHeaderView::section {{ background: #F6EDE8; border: none; padding: 9px; color: {MUTED}; font-weight: 700; }}
 QTextEdit {{ background: white; border: 1px solid {BORDER}; border-radius: 10px; padding: 12px; }}
 QScrollArea {{ border: none; background: transparent; }}
 """
@@ -151,8 +151,8 @@ class FourSightDesktopWindow(QMainWindow):
         self.navigation.setCurrentRow(0)
         side.addWidget(self.navigation)
         side.addStretch()
-        version = QLabel("Native desktop · v0.2")
-        version.setStyleSheet("color:#7FA99A;font-size:10px;")
+        version = QLabel("Native desktop · v0.3")
+        version.setStyleSheet("color:#C99888;font-size:10px;")
         side.addWidget(version)
         shell.addWidget(sidebar)
 
@@ -229,7 +229,7 @@ class FourSightDesktopWindow(QMainWindow):
         self.pipeline_labels = []
         for index, (number, label, agent) in enumerate(stages):
             stage = QFrame()
-            stage.setStyleSheet(f"QFrame{{background:{GREEN_SOFT if index == 0 else '#F5F8F6'};border:none;border-radius:9px;}}")
+            stage.setStyleSheet(f"QFrame{{background:{GREEN_SOFT if index == 0 else '#FCF8F5'};border:none;border-radius:9px;}}")
             box = QVBoxLayout(stage)
             box.setContentsMargins(13, 9, 13, 9)
             top = QLabel(f"{number}  {label}")
@@ -420,7 +420,7 @@ class FourSightDesktopWindow(QMainWindow):
         self.calendar_detail_description = QLabel("정보 없음")
         self.calendar_detail_description.setWordWrap(True)
         self.calendar_detail_description.setStyleSheet(
-            f"background:#F4F8F6;color:{INK};padding:12px;border-radius:8px;font-size:12px;"
+            f"background:#FCF7F4;color:{INK};padding:12px;border-radius:8px;font-size:12px;"
         )
         detail_layout.addWidget(self.calendar_detail_description)
         detail_layout.addStretch()
@@ -562,7 +562,7 @@ class FourSightDesktopWindow(QMainWindow):
             label.setStyleSheet(f"background:{GREEN};color:white;padding:11px 14px;border-radius:11px;font-size:12px;")
             alignment = Qt.AlignRight
         else:
-            label.setStyleSheet(f"background:#EEF4F1;color:{INK};padding:11px 14px;border-radius:11px;font-size:12px;")
+            label.setStyleSheet(f"background:#F7EEEA;color:{INK};padding:11px 14px;border-radius:11px;font-size:12px;")
             alignment = Qt.AlignLeft
             self.last_agent_message = label
         row = QHBoxLayout()

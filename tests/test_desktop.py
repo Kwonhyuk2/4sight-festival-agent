@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication
 
 from foursight.app import Runtime
-from foursight.desktop import FourSightDesktopWindow, ensure_demo_briefing
+from foursight.desktop import APP_STYLE, FourSightDesktopWindow, ensure_demo_briefing
 from foursight.desktop_calendar import FestivalCalendarWidget
 
 
@@ -47,6 +47,11 @@ class DesktopAppTest(unittest.TestCase):
         self.assertIsNotNone(self.window.findChild(object, "briefing-workspace"))
         self.assertIsNotNone(self.window.findChild(object, "calendar-workspace"))
         self.assertIsNotNone(self.window.findChild(object, "planning-workspace"))
+
+    def test_native_app_uses_a_festival_editorial_tone_not_procurement_green(self):
+        self.assertIn("#B44932", APP_STYLE)
+        self.assertIn("#FBF6F1", APP_STYLE)
+        self.assertNotIn("#167A56", APP_STYLE)
 
     def test_new_desktop_install_starts_with_one_offline_demo_briefing(self):
         empty_runtime = Runtime(Path(self.tempdir.name) / "fresh-desktop.db")

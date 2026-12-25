@@ -9,7 +9,7 @@ import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Iterable, Optional
 from urllib.parse import urlparse
 
 from .collectors import FestivalCollector, NewsCollector
@@ -33,9 +33,15 @@ def _is_loopback_host(host: str) -> bool:
         return False
 
 
-def validate_bind_security(host: str, access_token: str = None) -> None:
+def validate_bind_security(
+    host: str,
+    access_token: Optional[str] = None,
+    allowed_hosts: Optional[Iterable[str]] = None,
+) -> None:
     if not _is_loopback_host(host) and (not access_token or len(access_token) < 16):
         raise ValueError("Non-loopback binding requires FOURSIGHT_ACCESS_TOKEN with at least 16 characters.")
+    if not _is_loopback_host(host) and not allowed_hosts:
+        raise ValueError("Non-loopback binding requires an explicit FOURSIGHT_ALLOWED_HOSTS list.")
 
 
 class BoundedThreadingHTTPServer(ThreadingHTTPServer):
@@ -130,7 +136,18 @@ class Runtime:
         )
 
 
-def build_handler(runtime: Runtime, access_token: str = None, max_body_bytes: int = 1_000_000):
+def build_handler(
+    runtime: Runtime,
+    access_token: Optional[str] = None,
+    max_body_bytes: int = 1_000_000,
+    allowed_hosts: Optional[Iterable[str]] = None,
+):
+    normalized_allowed_hosts = {
+        str(host).strip().strip("[]").rstrip(".").lower()
+        for host in (allowed_hosts if allowed_hosts is not None else {"localhost", "127.0.0.1", "::1"})
+        if str(host).strip()
+    }
+
     class Handler(BaseHTTPRequestHandler):
         def _json(self, status: int, payload: Any):
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -146,7 +163,8 @@ def build_handler(runtime: Runtime, access_token: str = None, max_body_bytes: in
                 hostname = urlparse(f"//{raw_host}").hostname
             except ValueError:
                 hostname = None
-            if not hostname or (not access_token and not _is_loopback_host(hostname)):
+            normalized = hostname.strip("[]").rstrip(".").lower() if hostname else ""
+            if not normalized or normalized not in normalized_allowed_hosts:
                 self._json(403, {"error": "invalid_host"})
                 return False
             return True
@@ -193,8 +211,10 @@ def build_handler(runtime: Runtime, access_token: str = None, max_body_bytes: in
 
         def do_GET(self):
             path = urlparse(self.path).path
+            if not self._authorize_host():
+                return
             if path.startswith("/api/") and path != "/api/health":
-                if not self._authorize_host() or not self._authorize_token():
+                if not self._authorize_token():
                     return
             if path == "/api/state":
                 return self._json(200, runtime.controller.state())
@@ -247,7 +267,14 @@ def main():
     parser.add_argument("--morning-hour", type=int, default=8)
     args = parser.parse_args()
     access_token = os.environ.get("FOURSIGHT_ACCESS_TOKEN")
-    validate_bind_security(args.host, access_token)
+    allowed_hosts = {
+        item.strip()
+        for item in os.environ.get("FOURSIGHT_ALLOWED_HOSTS", "").split(",")
+        if item.strip()
+    }
+    if _is_loopback_host(args.host):
+        allowed_hosts.update({"localhost", "127.0.0.1", "::1", args.host})
+    validate_bind_security(args.host, access_token, allowed_hosts)
 
     runtime = Runtime(args.database)
     if args.seed and not runtime.service.latest_briefing():
@@ -258,7 +285,10 @@ def main():
             print(f"Live news collection failed: {error}")
             data = runtime.default_input
             runtime.service.create_briefing([], data["festivals"], data["request"], data["analogs"])
-    server = BoundedThreadingHTTPServer((args.host, args.port), build_handler(runtime, access_token=access_token))
+    server = BoundedThreadingHTTPServer(
+        (args.host, args.port),
+        build_handler(runtime, access_token=access_token, allowed_hosts=allowed_hosts),
+    )
     url = f"http://{args.host}:{args.port}"
     scheduler = DailyScheduler(runtime.run_morning, hour=args.morning_hour) if args.schedule else None
     if scheduler:

@@ -14,12 +14,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-GREEN = "#167A56"
-GREEN_DARK = "#0B2D22"
-GREEN_SOFT = "#DFF2E9"
-INK = "#16251F"
-MUTED = "#66756F"
-BORDER = "#DCE5E0"
+GREEN = "#B44932"
+GREEN_DARK = "#3A1C16"
+GREEN_SOFT = "#F8E4DC"
+INK = "#2B1C18"
+MUTED = "#74635D"
+BORDER = "#E8D9D2"
 
 
 def parse_festival_date(value: Any) -> Optional[date]:
@@ -168,7 +168,7 @@ class FestivalCalendarWidget(QWidget):
             is_current = day.month == self.current_month.month
             cell.setMinimumHeight(72)
             cell.setStyleSheet(
-                f"QFrame{{background:{'white' if is_current else '#F5F8F6'};"
+                f"QFrame{{background:{'white' if is_current else '#FCF8F5'};"
                 f"border:1px solid {BORDER};border-radius:8px;}}"
             )
             box = QVBoxLayout(cell)
@@ -176,7 +176,7 @@ class FestivalCalendarWidget(QWidget):
             box.setSpacing(3)
             number = QLabel(str(day.day))
             number.setStyleSheet(
-                f"border:none;color:{INK if is_current else '#A9B4AF'};font-size:11px;font-weight:750;"
+                f"border:none;color:{INK if is_current else '#B5A39C'};font-size:11px;font-weight:750;"
             )
             box.addWidget(number)
             for festival, start, end in ranges:

@@ -12,9 +12,10 @@ class PackagingPortabilityTest(unittest.TestCase):
 
     def test_python_package_exposes_native_desktop_entry_point(self):
         root = Path(__file__).resolve().parents[1]
-        project = (root / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('foursight-desktop = "foursight.desktop:main"', project)
-        self.assertIn('"PySide6>=6.6,<6.9"', project)
+        pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn('version = "0.3.0"', pyproject)
+        self.assertIn('foursight-desktop = "foursight.desktop:main"', pyproject)
+        self.assertIn('"PySide6>=6.6,<6.9"', pyproject)
 
     def test_ci_builds_installable_desktop_artifacts_on_three_operating_systems(self):
         root = Path(__file__).resolve().parents[1]
@@ -43,6 +44,14 @@ class PackagingPortabilityTest(unittest.TestCase):
         self.assertIn("collect_data_files", spec)
         self.assertIn("BUNDLE", spec)
         self.assertNotIn("web/index.html", spec)
+
+    def test_macos_bundle_version_matches_project_version(self):
+        root = Path(__file__).resolve().parents[1]
+        pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
+        spec = (root / "packaging" / "foursight-desktop.spec").read_text(encoding="utf-8")
+        project_version = pyproject.split('version = "', 1)[1].split('"', 1)[0]
+        bundle_version = spec.split('"CFBundleShortVersionString": "', 1)[1].split('"', 1)[0]
+        self.assertEqual(bundle_version, project_version)
 
 
 if __name__ == "__main__":

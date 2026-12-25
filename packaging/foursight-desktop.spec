@@ -50,7 +50,7 @@ if sys.platform == "darwin":
         bundle_identifier="com.foursight.festival-agent",
         info_plist={
             "CFBundleDisplayName": "4Sight",
-            "CFBundleShortVersionString": "0.2.0",
+            "CFBundleShortVersionString": "0.3.0",
             "NSHighResolutionCapable": True,
         },
     )

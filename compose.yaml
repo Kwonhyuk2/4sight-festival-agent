@@ -5,6 +5,7 @@ services:
       - "127.0.0.1:8784:8784"
     environment:
       FOURSIGHT_ACCESS_TOKEN: ${FOURSIGHT_ACCESS_TOKEN:?Set FOURSIGHT_ACCESS_TOKEN to at least 16 characters}
+      FOURSIGHT_ALLOWED_HOSTS: localhost,127.0.0.1
     volumes:
       - foursight-data:/var/lib/foursight
     restart: unless-stopped

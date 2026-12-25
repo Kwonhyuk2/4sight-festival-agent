@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "foursight-festival-agent"
-version = "0.2.0"
+version = "0.3.0"
 description = "Conversation-first regional festival intelligence, demand forecasting, approval, and planning agent"
 readme = "README.md"
 requires-python = ">=3.9"
