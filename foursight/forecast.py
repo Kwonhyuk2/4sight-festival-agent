@@ -2,12 +2,17 @@ from math import ceil, floor
 from typing import Any, Dict, List
 
 
+def usable_program_analogs(analogs: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Return only records with actual program-attendance evidence."""
+    return [row for row in analogs if row.get("program_attendance") is not None]
+
+
 class DemandForecaster:
     """Transparent analog forecast; it never converts total visitors into program demand."""
 
     def predict(self, event: Dict[str, Any], analogs: List[Dict[str, Any]]) -> Dict[str, Any]:
         capacity = int(event["capacity_per_session"]) * int(event["sessions"])
-        usable = [row for row in analogs if row.get("program_attendance") is not None]
+        usable = usable_program_analogs(analogs)
         if not usable:
             return {
                 "status": "insufficient_data",

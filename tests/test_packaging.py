@@ -13,9 +13,11 @@ class PackagingPortabilityTest(unittest.TestCase):
     def test_python_package_exposes_native_desktop_entry_point(self):
         root = Path(__file__).resolve().parents[1]
         pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "0.3.0"', pyproject)
+        self.assertIn('version = "0.4.0"', pyproject)
         self.assertIn('foursight-desktop = "foursight.desktop:main"', pyproject)
         self.assertIn('"PySide6>=6.6,<6.9"', pyproject)
+        self.assertIn('"QtAwesome==1.4.2"', pyproject)
+        self.assertIn('"pyqtgraph==0.13.7"', pyproject)
 
     def test_ci_builds_installable_desktop_artifacts_on_three_operating_systems(self):
         root = Path(__file__).resolve().parents[1]
@@ -42,6 +44,10 @@ class PackagingPortabilityTest(unittest.TestCase):
         self.assertIn("packaging/desktop_entry.py", spec)
         self.assertIn("from foursight.desktop import main", launcher)
         self.assertIn("collect_data_files", spec)
+        self.assertIn('collect_data_files("qtawesome")', spec)
+        self.assertIn('"THIRD_PARTY_NOTICES.md"', spec)
+        for license_file in ("SIL-OFL-1.1.txt", "Apache-2.0.txt", "CC-BY-4.0.txt"):
+            self.assertIn(license_file, spec)
         self.assertIn("BUNDLE", spec)
         self.assertNotIn("web/index.html", spec)
 

@@ -1,11 +1,13 @@
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QWidget
 
 from foursight.app import Runtime
 from foursight.desktop import APP_STYLE, FourSightDesktopWindow, ensure_demo_briefing
@@ -43,6 +45,16 @@ class DesktopAppTest(unittest.TestCase):
         self.assertEqual(self.window.navigation.count(), 4)
         self.assertEqual(self.window.workspace.count(), 4)
         self.assertEqual(self.window.workspace.currentIndex(), 0)
+        self.assertEqual(self.window.workspace.widget(0).objectName(), "briefing-workspace")
+        self.assertEqual(self.window.page_title.text(), "오늘의 축제 인텔리전스")
+        self.assertEqual(
+            [self.window.navigation.item(index).text() for index in range(4)],
+            ["오늘의 개요", "축제 캘린더", "검토·승인", "승인 기획서"],
+        )
+        self.assertTrue(all(not self.window.navigation.item(index).icon().isNull() for index in range(4)))
+        self.assertFalse(self.window.refresh_button.icon().isNull())
+        self.assertIsNotNone(self.window.findChild(QWidget, "briefing-context-band"))
+        self.assertTrue(self.window.findChild(QWidget, "orchestrator-workspace").isAncestorOf(self.window.run_button))
         self.assertIsNotNone(self.window.findChild(object, "orchestrator-workspace"))
         self.assertIsNotNone(self.window.findChild(object, "briefing-workspace"))
         self.assertIsNotNone(self.window.findChild(object, "calendar-workspace"))
@@ -146,7 +158,7 @@ class DesktopAppTest(unittest.TestCase):
         finally:
             calendar.close()
 
-    def test_briefing_state_populates_kpis_charts_and_evidence_tables(self):
+    def test_briefing_state_populates_kpis_range_visual_and_evidence_quality(self):
         self.window.refresh_state()
         self.app.processEvents()
         self.assertEqual(self.window.kpi_news.value_label.text(), "2")
@@ -154,8 +166,69 @@ class DesktopAppTest(unittest.TestCase):
         self.assertIn("54–74", self.window.kpi_demand.value_label.text())
         self.assertEqual(self.window.news_table.rowCount(), 2)
         self.assertEqual(self.window.festival_table.rowCount(), 3)
-        self.assertGreater(self.window.demand_series.count(), 0)
-        self.assertGreater(self.window.evidence_series.count(), 0)
+        self.assertIsNotNone(self.window.findChild(QWidget, "demand-range-plot"))
+        self.assertIsNotNone(self.window.findChild(QWidget, "evidence-quality"))
+        self.assertEqual(self.window.demand_visual.values, (54, 64, 74, 80))
+        self.assertLessEqual(self.window.demand_visual.maximumHeight(), 240)
+        self.assertEqual(self.window.evidence_visual.counts, (2, 3, 3))
+        self.assertEqual(self.window.kpi_demand.property("priority"), "primary")
+        self.assertTrue(
+            all(
+                not card.icon_label.pixmap().isNull()
+                for card in (
+                    self.window.kpi_news,
+                    self.window.kpi_festivals,
+                    self.window.kpi_demand,
+                    self.window.kpi_capacity,
+                )
+            )
+        )
+
+    def test_pipeline_represents_actual_briefing_state(self):
+        self.window.refresh_state()
+        self.assertEqual(len(self.window.pipeline_stages), 5)
+        self.assertEqual(
+            [stage.property("state") for stage in self.window.pipeline_stages],
+            ["complete", "complete", "complete", "complete", "current"],
+        )
+        self.assertTrue(all(not icon.pixmap().isNull() for icon in self.window.pipeline_icons))
+
+    def test_evidence_flow_counts_only_usable_program_attendance_records(self):
+        data = self.runtime.default_input
+        self.runtime.service.create_briefing(
+            news=[],
+            festivals=[],
+            request=data["request"],
+            analogs=[{"festival_visitors": 12000, "source": "축제 결과보고서"}],
+        )
+        self.window.refresh_state()
+        self.assertEqual(self.window.evidence_visual.counts, (0, 0, 0))
+        self.assertEqual(self.window.kpi_demand.value_label.text(), "보류")
+
+    def test_range_visual_renders_offscreen_without_native_crash(self):
+        root = Path(__file__).resolve().parents[1]
+        probe = """
+import os
+os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+from PySide6.QtWidgets import QApplication
+from foursight.desktop import DemandRangePlot
+app = QApplication([])
+widget = DemandRangePlot()
+widget.resize(700, 260)
+widget.set_values(54, 64, 74, 80)
+widget.show()
+app.processEvents()
+image = widget.grab()
+raise SystemExit(0 if not image.isNull() else 2)
+"""
+        result = subprocess.run(
+            [sys.executable, "-c", probe],
+            cwd=root,
+            env={**os.environ, "QT_QPA_PLATFORM": "offscreen"},
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_conversation_drives_orchestrator_and_approval_gate(self):
         self.window.chat_input.setText("오늘 아침 브리핑 보여줘")

@@ -1,11 +1,12 @@
 import os
 import sys
-from pathlib import Path
 from typing import Any, Dict, Optional
 
-from PySide6.QtCharts import QBarCategoryAxis, QBarSeries, QBarSet, QChart, QChartView, QPieSeries, QValueAxis
-from PySide6.QtCore import QObject, QMargins, QRunnable, Qt, QThreadPool, QTimer, Signal, Slot
-from PySide6.QtGui import QColor, QFont, QPainter
+import qtawesome as qta
+import pyqtgraph as pg
+from PySide6.QtCharts import QBarCategoryAxis, QBarSeries, QBarSet, QChart, QChartView, QValueAxis
+from PySide6.QtCore import QObject, QMargins, QPointF, QRunnable, QRectF, Qt, QThreadPool, QTimer, Signal, Slot
+from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication,
     QAbstractItemView,
@@ -20,7 +21,6 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -31,6 +31,7 @@ from PySide6.QtWidgets import (
 
 from .app import Runtime
 from .desktop_calendar import FestivalCalendarWidget, festival_date_range
+from .forecast import usable_program_analogs
 from .paths import get_data_dir
 
 GREEN = "#B44932"
@@ -68,22 +69,166 @@ QScrollArea {{ border: none; background: transparent; }}
 
 
 class KpiCard(QFrame):
-    def __init__(self, title: str, accent: str = GREEN, parent=None):
+    def __init__(self, title: str, icon_name: str, accent: str = GREEN, priority: str = "supporting", parent=None):
         super().__init__(parent)
         self.setProperty("class", "card")
+        self.setProperty("priority", priority)
+        background = GREEN_SOFT if priority == "primary" else SURFACE
         self.setStyleSheet(
-            f"QFrame {{background:white;border:1px solid {BORDER};border-radius:13px;}}"
-            f"QLabel#value {{color:{accent};font-size:27px;font-weight:800;border:none;}}"
-            f"QLabel#caption {{color:{MUTED};font-size:11px;font-weight:650;border:none;}}"
+            f"QFrame {{background:{background};border:1px solid {BORDER};border-radius:12px;}}"
+            f"QLabel#value {{color:{accent};font-size:27px;font-weight:800;border:none;background:transparent;}}"
+            f"QLabel#caption {{color:{MUTED};font-size:11px;font-weight:650;border:none;background:transparent;}}"
+            f"QLabel#metric-icon {{border:none;background:transparent;padding:0;}}"
         )
         layout = QVBoxLayout(self)
         layout.setContentsMargins(17, 14, 17, 14)
-        self.value_label = QLabel("–")
-        self.value_label.setObjectName("value")
+        header = QHBoxLayout()
         caption = QLabel(title)
         caption.setObjectName("caption")
+        header.addWidget(caption)
+        header.addStretch()
+        self.icon_label = QLabel()
+        self.icon_label.setObjectName("metric-icon")
+        self.icon_label.setPixmap(qta.icon(icon_name, color=accent).pixmap(18, 18))
+        header.addWidget(self.icon_label)
+        layout.addLayout(header)
+        self.value_label = QLabel("–")
+        self.value_label.setObjectName("value")
         layout.addWidget(self.value_label)
-        layout.addWidget(caption)
+
+
+class DemandRangePlot(pg.PlotWidget):
+    """Decision-first range visual: low–point–high with a capacity marker."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent=parent, background=None)
+        self.setObjectName("demand-range-plot")
+        self.values = (0, 0, 0, 0)
+        self.setMinimumHeight(220)
+        self.setMaximumHeight(240)
+        self.setBackground(SURFACE)
+        self.setMenuEnabled(False)
+        self.setMouseEnabled(x=False, y=False)
+        self.hideButtons()
+        plot_item = self.getPlotItem()
+        plot_item.hideAxis("left")
+        plot_item.hideAxis("bottom")
+        plot_item.setContentsMargins(0, 0, 0, 0)
+        self.setYRange(-0.65, 0.65, padding=0)
+
+    def set_values(self, minimum: float, point: float, maximum: float, capacity: float):
+        values = tuple(int(value or 0) for value in (minimum, point, maximum, capacity))
+        self.values = values
+        minimum, point, maximum, capacity = values
+        self.clear()
+        upper = max(100, maximum, capacity, 1)
+        self.setXRange(0, upper * 1.12, padding=0)
+        if maximum > 0:
+            self.plot(
+                [minimum, maximum],
+                [0, 0],
+                pen=pg.mkPen(GREEN_SOFT, width=18, capStyle=Qt.RoundCap),
+            )
+            self.plot(
+                [minimum, maximum],
+                [0, 0],
+                pen=pg.mkPen(GREEN, width=3, capStyle=Qt.RoundCap),
+                symbol="o",
+                symbolSize=10,
+                symbolBrush=pg.mkBrush(SURFACE),
+                symbolPen=pg.mkPen(GREEN, width=2),
+            )
+            self.addItem(
+                pg.ScatterPlotItem(
+                    [point],
+                    [0],
+                    size=18,
+                    brush=pg.mkBrush(GREEN_DARK),
+                    pen=pg.mkPen(SURFACE, width=3),
+                )
+            )
+            for value, label, y in (
+                (minimum, f"최소 {minimum}명", -0.30),
+                (point, f"기준 {point}명", 0.31),
+                (maximum, f"최대 {maximum}명", -0.30),
+            ):
+                text = pg.TextItem(label, color=INK, anchor=(0.5, 0.5))
+                text.setPos(value, y)
+                self.addItem(text)
+        if capacity > 0:
+            capacity_line = pg.InfiniteLine(
+                pos=capacity,
+                angle=90,
+                pen=pg.mkPen("#405875", width=2, style=Qt.DashLine),
+                label=f"운영 정원 {capacity}명",
+                labelOpts={"position": 0.91, "color": "#405875", "anchors": [(1, 1), (1, 1)]},
+            )
+            self.addItem(capacity_line)
+
+
+class EvidenceQualityWidget(QWidget):
+    """Source-to-briefing flow that avoids a misleading parts-of-whole chart."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("evidence-quality")
+        self.counts = (0, 0, 0)
+        self.setMinimumHeight(220)
+        self.setMaximumHeight(240)
+
+    def set_counts(self, news: int, festivals: int, analogs: int):
+        self.counts = (int(news), int(festivals), int(analogs))
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        width = self.width()
+        source_x = 16
+        source_w = max(150, int(width * 0.55))
+        source_h = 47
+        target_x = max(source_x + source_w + 38, int(width * 0.70))
+        target_w = max(82, width - target_x - 14)
+        target_y = 77
+        labels = ("시장·뉴스", "공공 축제", "프로그램 실적")
+        icons = ("NEWS", "EVENT", "ACTUAL")
+
+        painter.setPen(QPen(QColor(BORDER), 1.5))
+        for index in range(3):
+            y = 13 + index * 62
+            painter.drawLine(
+                QPointF(source_x + source_w, y + source_h / 2),
+                QPointF(target_x, target_y + 36),
+            )
+
+        for index, (label, icon, count) in enumerate(zip(labels, icons, self.counts)):
+            y = 13 + index * 62
+            painter.setPen(QPen(QColor(BORDER), 1))
+            painter.setBrush(QColor(SURFACE if count else "#F5EFEB"))
+            painter.drawRoundedRect(QRectF(source_x, y, source_w, source_h), 9, 9)
+            painter.setPen(QColor(GREEN if count else MUTED))
+            painter.setFont(QFont("", 8, QFont.Bold))
+            painter.drawText(QRectF(source_x + 12, y + 7, 52, 13), Qt.AlignLeft, icon)
+            painter.setPen(QColor(INK))
+            painter.setFont(QFont("", 11, QFont.DemiBold))
+            painter.drawText(QRectF(source_x + 12, y + 21, source_w - 62, 20), Qt.AlignLeft, label)
+            painter.setPen(QColor(GREEN_DARK if count else MUTED))
+            painter.setFont(QFont("", 17, QFont.Bold))
+            painter.drawText(QRectF(source_x + source_w - 52, y + 8, 38, 29), Qt.AlignRight | Qt.AlignVCenter, str(count))
+
+        painter.setPen(QPen(QColor(GREEN), 1.5))
+        painter.setBrush(QColor(GREEN_SOFT))
+        painter.drawRoundedRect(QRectF(target_x, target_y, target_w, 72), 12, 12)
+        painter.setPen(QColor(GREEN))
+        painter.setFont(QFont("", 8, QFont.Bold))
+        painter.drawText(QRectF(target_x + 10, target_y + 11, target_w - 20, 14), Qt.AlignCenter, "EVIDENCE")
+        painter.setPen(QColor(GREEN_DARK))
+        painter.setFont(QFont("", 12, QFont.Bold))
+        painter.drawText(QRectF(target_x + 8, target_y + 29, target_w - 16, 28), Qt.AlignCenter, "브리핑 근거")
+        painter.setPen(QColor(MUTED))
+        painter.setFont(QFont("", 9))
+        total = sum(self.counts)
+        painter.drawText(QRectF(target_x + 8, target_y + 51, target_w - 16, 14), Qt.AlignCenter, f"총 {total}건")
 
 
 class WorkerSignals(QObject):
@@ -146,12 +291,19 @@ class FourSightDesktopWindow(QMainWindow):
         side.addSpacing(30)
         self.navigation = QListWidget()
         self.navigation.setObjectName("navigation")
-        for label in ("◉  오케스트레이터", "▥  브리핑 대시보드", "▦  축제 캘린더", "✓  승인 기획서"):
-            self.navigation.addItem(QListWidgetItem(label))
+        nav_items = (
+            ("fa5s.chart-pie", "오늘의 개요"),
+            ("fa5s.calendar-alt", "축제 캘린더"),
+            ("fa5s.comments", "검토·승인"),
+            ("fa5s.file-alt", "승인 기획서"),
+        )
+        for icon_name, label in nav_items:
+            item = QListWidgetItem(qta.icon(icon_name, color="#E8CEC5", color_active="#FFFFFF"), label)
+            self.navigation.addItem(item)
         self.navigation.setCurrentRow(0)
         side.addWidget(self.navigation)
         side.addStretch()
-        version = QLabel("Native desktop · v0.3")
+        version = QLabel("Native desktop · v0.4")
         version.setStyleSheet("color:#C99888;font-size:10px;")
         side.addWidget(version)
         shell.addWidget(sidebar)
@@ -164,19 +316,16 @@ class FourSightDesktopWindow(QMainWindow):
         title_box = QVBoxLayout()
         eyebrow = QLabel("4SIGHT DECISION WORKSPACE")
         eyebrow.setProperty("class", "eyebrow")
-        self.page_title = QLabel("대화로 시작하는 지역 축제 기획")
+        self.page_title = QLabel("오늘의 축제 인텔리전스")
         self.page_title.setStyleSheet(f"font-size:25px;font-weight:800;color:{INK};")
         title_box.addWidget(eyebrow)
         title_box.addWidget(self.page_title)
         top.addLayout(title_box)
         top.addStretch()
         self.refresh_button = QPushButton("새로고침")
+        self.refresh_button.setIcon(qta.icon("fa5s.sync-alt", color=INK))
         self.refresh_button.clicked.connect(self.refresh_state)
-        self.run_button = QPushButton("지금 브리핑 실행")
-        self.run_button.setObjectName("primary-button")
-        self.run_button.clicked.connect(self.run_morning_async)
         top.addWidget(self.refresh_button)
-        top.addWidget(self.run_button)
         content_layout.addLayout(top)
         self.data_mode_badge = QLabel("시연용 데이터 · 실제 의사결정 및 대외 제출에 사용하지 마세요")
         self.data_mode_badge.setWordWrap(True)
@@ -188,9 +337,9 @@ class FourSightDesktopWindow(QMainWindow):
         content_layout.addWidget(self.data_mode_badge)
 
         self.workspace = QStackedWidget()
-        self.workspace.addWidget(self._build_orchestrator_workspace())
         self.workspace.addWidget(self._build_briefing_workspace())
         self.workspace.addWidget(self._build_calendar_workspace())
+        self.workspace.addWidget(self._build_orchestrator_workspace())
         self.workspace.addWidget(self._build_planning_workspace())
         content_layout.addWidget(self.workspace, 1)
         shell.addWidget(content, 1)
@@ -199,9 +348,9 @@ class FourSightDesktopWindow(QMainWindow):
     def _navigate(self, index: int):
         self.workspace.setCurrentIndex(index)
         titles = (
-            "대화로 시작하는 지역 축제 기획",
             "오늘의 축제 인텔리전스",
             "월별 지역 축제 캘린더",
+            "대화로 검토하고 승인하는 지역 축제 기획",
             "승인된 근거로 만드는 기획서",
         )
         self.page_title.setText(titles[max(0, index)])
@@ -216,35 +365,71 @@ class FourSightDesktopWindow(QMainWindow):
         return card
 
     def _build_pipeline(self):
-        frame = self._card()
+        frame = self._card(name="agent-workflow")
         layout = QHBoxLayout(frame)
-        layout.setContentsMargins(18, 14, 18, 14)
+        layout.setContentsMargins(18, 13, 18, 13)
+        layout.setSpacing(7)
         stages = (
-            ("01", "요청 이해", "Orchestrator"),
-            ("02", "뉴스·행사", "Market Agent"),
-            ("03", "수요예측", "Demand Agent"),
-            ("04", "제약검증", "Risk Agent"),
-            ("05", "담당자 승인", "Human Gate"),
+            ("fa5s.crosshairs", "요청 이해", "Orchestrator"),
+            ("fa5s.rss", "뉴스·행사", "Market Agent"),
+            ("fa5s.chart-line", "수요예측", "Demand Agent"),
+            ("fa5s.shield-alt", "제약검증", "Risk Agent"),
+            ("fa5s.user-check", "담당자 승인", "Human Gate"),
         )
-        self.pipeline_labels = []
-        for index, (number, label, agent) in enumerate(stages):
+        self.pipeline_stages = []
+        self.pipeline_icons = []
+        self.pipeline_titles = []
+        self.pipeline_agents = []
+        for index, (icon_name, label, agent) in enumerate(stages):
             stage = QFrame()
-            stage.setStyleSheet(f"QFrame{{background:{GREEN_SOFT if index == 0 else '#FCF8F5'};border:none;border-radius:9px;}}")
-            box = QVBoxLayout(stage)
-            box.setContentsMargins(13, 9, 13, 9)
-            top = QLabel(f"{number}  {label}")
-            top.setStyleSheet(f"color:{GREEN if index == 0 else INK};font-weight:750;font-size:12px;")
+            stage.setProperty("state", "pending")
+            box = QHBoxLayout(stage)
+            box.setContentsMargins(11, 9, 11, 9)
+            icon = QLabel()
+            icon.setPixmap(qta.icon(icon_name, color=MUTED).pixmap(18, 18))
+            box.addWidget(icon)
+            copy = QVBoxLayout()
+            copy.setSpacing(1)
+            top = QLabel(label)
             sub = QLabel(agent)
-            sub.setStyleSheet(f"color:{MUTED};font-size:9px;")
-            box.addWidget(top)
-            box.addWidget(sub)
-            self.pipeline_labels.append(stage)
-            layout.addWidget(stage)
+            copy.addWidget(top)
+            copy.addWidget(sub)
+            box.addLayout(copy)
+            self.pipeline_stages.append(stage)
+            self.pipeline_icons.append(icon)
+            self.pipeline_titles.append(top)
+            self.pipeline_agents.append(sub)
+            layout.addWidget(stage, 1)
             if index < len(stages) - 1:
-                arrow = QLabel("→")
-                arrow.setStyleSheet(f"color:{MUTED};font-weight:700;")
-                layout.addWidget(arrow)
+                connector = QLabel("•••")
+                connector.setStyleSheet(f"color:{BORDER};font-size:8px;letter-spacing:1px;")
+                layout.addWidget(connector)
+        self._update_pipeline(False, has_briefing=False)
         return frame
+
+    def _update_pipeline(self, approved: bool, has_briefing: bool = True):
+        current_index = 5 if approved else (4 if has_briefing else 0)
+        icons = ("fa5s.crosshairs", "fa5s.rss", "fa5s.chart-line", "fa5s.shield-alt", "fa5s.user-check")
+        for index, stage in enumerate(self.pipeline_stages):
+            if index < current_index:
+                state = "complete"
+                background, border, color, icon_color = GREEN_SOFT, BORDER, INK, GREEN
+            elif index == current_index and current_index < 5:
+                state = "current"
+                background, border, color, icon_color = GREEN_DARK, GREEN_DARK, "#FFFFFF", "#F4C1AF"
+            else:
+                state = "pending"
+                background, border, color, icon_color = "#FCF8F5", BORDER, MUTED, MUTED
+            stage.setProperty("state", state)
+            stage.setStyleSheet(
+                f"QFrame{{background:{background};border:1px solid {border};border-radius:9px;}}"
+                "QLabel{background:transparent;border:none;}"
+            )
+            self.pipeline_icons[index].setPixmap(qta.icon(icons[index], color=icon_color).pixmap(18, 18))
+            self.pipeline_titles[index].setStyleSheet(f"color:{color};font-weight:800;font-size:11px;")
+            self.pipeline_agents[index].setStyleSheet(
+                f"color:{'#E8CEC5' if state == 'current' else MUTED};font-size:8px;"
+            )
 
     def _build_orchestrator_workspace(self):
         page = QWidget()
@@ -252,6 +437,34 @@ class FourSightDesktopWindow(QMainWindow):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(13)
+        run_panel = QFrame()
+        run_panel.setObjectName("run-briefing-panel")
+        run_panel.setStyleSheet(
+            f"QFrame#run-briefing-panel{{background:{GREEN_DARK};border:none;border-radius:12px;}}"
+            "QLabel{background:transparent;border:none;}"
+        )
+        run_layout = QHBoxLayout(run_panel)
+        run_layout.setContentsMargins(18, 13, 16, 13)
+        run_icon = QLabel()
+        run_icon.setPixmap(qta.icon("fa5s.bolt", color="#F4C1AF").pixmap(23, 23))
+        run_layout.addWidget(run_icon)
+        run_copy = QVBoxLayout()
+        run_title = QLabel("새 브리핑 실행")
+        run_title.setStyleSheet("color:white;font-size:14px;font-weight:800;")
+        run_description = QLabel("뉴스·공공행사·실적을 다시 수집해 최신 판단 근거를 생성")
+        run_description.setStyleSheet("color:#E8CEC5;font-size:11px;")
+        run_copy.addWidget(run_title)
+        run_copy.addWidget(run_description)
+        run_layout.addLayout(run_copy)
+        run_layout.addStretch()
+        self.run_button = QPushButton("Agent 실행")
+        self.run_button.setIcon(qta.icon("fa5s.play", color=GREEN_DARK))
+        self.run_button.setStyleSheet(
+            f"background:#FFFDFC;color:{GREEN_DARK};border:none;min-height:36px;padding:0 16px;font-weight:800;"
+        )
+        self.run_button.clicked.connect(self.run_morning_async)
+        run_layout.addWidget(self.run_button)
+        layout.addWidget(run_panel)
         layout.addWidget(self._build_pipeline())
 
         columns = QHBoxLayout()
@@ -326,40 +539,73 @@ class FourSightDesktopWindow(QMainWindow):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(13)
+        context_band = QFrame()
+        context_band.setObjectName("briefing-context-band")
+        context_band.setStyleSheet(
+            f"QFrame#briefing-context-band{{background:#F7EEE8;border:1px solid {BORDER};border-radius:10px;}}"
+            "QLabel{background:transparent;border:none;}"
+        )
+        context_layout = QHBoxLayout(context_band)
+        context_layout.setContentsMargins(16, 10, 16, 10)
+        context_icon = QLabel()
+        context_icon.setPixmap(qta.icon("fa5s.satellite-dish", color=GREEN).pixmap(20, 20))
+        context_layout.addWidget(context_icon)
+        context_copy = QVBoxLayout()
+        self.briefing_context_title = QLabel("브리핑 없음")
+        self.briefing_context_title.setStyleSheet(f"color:{INK};font-size:13px;font-weight:800;")
+        self.briefing_context_meta = QLabel("새 브리핑을 실행하면 수집 기준과 상태가 표시됩니다.")
+        self.briefing_context_meta.setStyleSheet(f"color:{MUTED};font-size:10px;")
+        context_copy.addWidget(self.briefing_context_title)
+        context_copy.addWidget(self.briefing_context_meta)
+        context_layout.addLayout(context_copy)
+        context_layout.addStretch()
+        self.briefing_context_status = QLabel("대기")
+        self.briefing_context_status.setStyleSheet(
+            f"background:{SURFACE};color:{MUTED};border:1px solid {BORDER};padding:6px 10px;border-radius:8px;font-weight:800;"
+        )
+        context_layout.addWidget(self.briefing_context_status)
+        layout.addWidget(context_band)
         kpis = QHBoxLayout()
-        self.kpi_news = KpiCard("수집 뉴스")
-        self.kpi_festivals = KpiCard("유사 축제·행사")
-        self.kpi_demand = KpiCard("예상 프로그램 참여", AMBER)
-        self.kpi_capacity = KpiCard("승인 운영 정원")
-        for card in (self.kpi_news, self.kpi_festivals, self.kpi_demand, self.kpi_capacity):
-            kpis.addWidget(card)
+        self.kpi_news = KpiCard("수집 뉴스", "fa5s.newspaper")
+        self.kpi_festivals = KpiCard("유사 축제·행사", "fa5s.map-marked-alt")
+        self.kpi_demand = KpiCard(
+            "예상 프로그램 참여",
+            "fa5s.people-arrows",
+            AMBER,
+            priority="primary",
+        )
+        self.kpi_capacity = KpiCard("승인 운영 정원", "fa5s.user-check", "#405875")
+        kpis.addWidget(self.kpi_demand, 2)
+        for card in (self.kpi_capacity, self.kpi_festivals, self.kpi_news):
+            kpis.addWidget(card, 1)
         layout.addLayout(kpis)
 
         charts = QHBoxLayout()
         demand_card = self._card()
+        demand_card.setMaximumHeight(315)
         demand_layout = QVBoxLayout(demand_card)
         title = QLabel("수요예측 범위와 운영 정원")
         title.setProperty("class", "section-title")
         demand_layout.addWidget(title)
-        self.demand_chart = QChartView(self._new_demand_chart())
-        self.demand_chart.setRenderHint(QPainter.Antialiasing)
-        demand_layout.addWidget(self.demand_chart)
+        subtitle = QLabel("예측 범위의 기준점과 승인된 운영 정원을 한 축에서 비교")
+        subtitle.setProperty("class", "muted")
+        demand_layout.addWidget(subtitle)
+        self.demand_visual = DemandRangePlot()
+        demand_layout.addWidget(self.demand_visual)
         charts.addWidget(demand_card, 3)
 
         evidence_card = self._card()
+        evidence_card.setMaximumHeight(315)
         evidence_layout = QVBoxLayout(evidence_card)
-        title = QLabel("브리핑 근거 구성")
+        title = QLabel("근거 수집 흐름")
         title.setProperty("class", "section-title")
         evidence_layout.addWidget(title)
-        self.evidence_series = QPieSeries()
-        evidence_chart = QChart()
-        evidence_chart.addSeries(self.evidence_series)
-        evidence_chart.legend().setAlignment(Qt.AlignBottom)
-        evidence_chart.setBackgroundVisible(False)
-        evidence_chart.setMargins(QMargins(0, 0, 0, 0))
-        self.evidence_chart = QChartView(evidence_chart)
-        self.evidence_chart.setRenderHint(QPainter.Antialiasing)
-        evidence_layout.addWidget(self.evidence_chart)
+        subtitle = QLabel("서로 다른 원천을 비율로 왜곡하지 않고 브리핑까지의 연결로 표시")
+        subtitle.setWordWrap(True)
+        subtitle.setProperty("class", "muted")
+        evidence_layout.addWidget(subtitle)
+        self.evidence_visual = EvidenceQualityWidget()
+        evidence_layout.addWidget(self.evidence_visual)
         charts.addWidget(evidence_card, 2)
         layout.addLayout(charts, 4)
 
@@ -482,7 +728,7 @@ class FourSightDesktopWindow(QMainWindow):
         gate_layout.addWidget(QLabel("Agent는 근거·예측·대안을 만들고, 담당자가 조건과 최종안을 승인합니다."))
         gate_layout.addStretch()
         open_brief = QPushButton("브리핑 대시보드에서 검토")
-        open_brief.clicked.connect(lambda: self.navigation.setCurrentRow(1))
+        open_brief.clicked.connect(lambda: self.navigation.setCurrentRow(0))
         gate_layout.addWidget(open_brief)
         layout.addWidget(gate, 2)
 
@@ -610,19 +856,18 @@ class FourSightDesktopWindow(QMainWindow):
         self.kpi_festivals.value_label.setText(str(len(festivals)))
         self.kpi_demand.value_label.setText(f"{demand_range[0]}–{demand_range[1]}명" if forecast.get("status") == "estimated" else "보류")
         self.kpi_capacity.value_label.setText(f"{capacity}명" if capacity else "–")
+        self.briefing_context_title.setText(f"브리핑 #{briefing['id']} · {briefing['title']}")
+        mode_label = "시연용 번들 데이터" if is_demo else "수집 데이터"
+        collected_at = briefing.get("created_at") or payload.get("collected_at") or "기준 시각 정보 없음"
+        self.briefing_context_meta.setText(f"{mode_label} · {collected_at}")
+        self.briefing_context_status.setText("승인 완료" if briefing.get("status") == "approved" else "검토 대기")
         self.snapshot_title.setText(f"#{briefing['id']} · {briefing['title']}")
         self.snapshot_summary.setText(briefing["summary"])
         values = [demand_range[0], point, demand_range[1], capacity]
-        self._set_demand_series(self.demand_series, values)
+        self.demand_visual.set_values(*values)
         self._set_demand_series(self.snapshot_demand_series, values)
-        self.evidence_series.clear()
-        if news:
-            self.evidence_series.append("뉴스", len(news))
-        if festivals:
-            self.evidence_series.append("공공 행사", len(festivals))
         analogs = payload.get("analogs", [])
-        if analogs:
-            self.evidence_series.append("프로그램 실적", len(analogs))
+        self.evidence_visual.set_counts(len(news), len(festivals), len(usable_program_analogs(analogs)))
         self._populate_news(news)
         self._populate_festivals(festivals)
         self.calendar_widget.set_festivals(festivals)
@@ -631,6 +876,7 @@ class FourSightDesktopWindow(QMainWindow):
         else:
             self._reset_calendar_detail()
         approved = briefing.get("status") == "approved"
+        self._update_pipeline(approved, has_briefing=True)
         self.approve_button.setEnabled(not approved)
         self.create_plan_button.setEnabled(approved)
         if approved:
@@ -649,6 +895,12 @@ class FourSightDesktopWindow(QMainWindow):
     def _clear_state(self):
         for card in (self.kpi_news, self.kpi_festivals, self.kpi_demand, self.kpi_capacity):
             card.value_label.setText("–")
+        self.demand_visual.set_values(0, 0, 0, 0)
+        self.evidence_visual.set_counts(0, 0, 0)
+        self.briefing_context_title.setText("브리핑 없음")
+        self.briefing_context_meta.setText("새 브리핑을 실행하면 수집 기준과 상태가 표시됩니다.")
+        self.briefing_context_status.setText("대기")
+        self._update_pipeline(False, has_briefing=False)
         self.approve_button.setEnabled(False)
         self.create_plan_button.setEnabled(False)
         self.calendar_widget.set_festivals([])
@@ -692,13 +944,13 @@ class FourSightDesktopWindow(QMainWindow):
 
     def _morning_completed(self, result):
         self.run_button.setEnabled(True)
-        self.run_button.setText("지금 브리핑 실행")
+        self.run_button.setText("Agent 실행")
         self.refresh_state()
         self._append_message("agent", result.get("summary", "새 브리핑을 생성했습니다."))
 
     def _morning_failed(self, message: str):
         self.run_button.setEnabled(True)
-        self.run_button.setText("지금 브리핑 실행")
+        self.run_button.setText("Agent 실행")
         self._append_message("agent", f"브리핑 실행 중 오류가 발생했습니다: {message}")
 
 
