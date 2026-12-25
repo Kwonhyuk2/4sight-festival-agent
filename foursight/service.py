@@ -101,6 +101,152 @@ class FestivalAgentService:
         )
         return self.get_briefing(briefing_id)
 
+    def render_plan_content(self, briefing: Dict[str, Any]) -> str:
+        """Render every approved plan with the same auditable 4Sight format."""
+        payload = briefing["payload"]
+        request = payload.get("request", {})
+        forecast = payload.get("forecast", {})
+        news = payload.get("news", [])
+        festivals = payload.get("festivals", [])
+        analogs = [row for row in payload.get("analogs", []) if row.get("program_attendance") is not None]
+        region = request.get("region") or "미정"
+        theme = request.get("theme") or "지역 문화 체험"
+        target = request.get("target_audience") or "미정"
+        sessions = int(request.get("sessions") or 0)
+        per_session = int(request.get("capacity_per_session") or 0)
+        budget_value = request.get("budget")
+        budget_text = f"{int(budget_value):,}원" if budget_value is not None else "미정"
+        theme_key = theme.lower()
+        if "친환경" in theme_key or "에코" in theme_key:
+            concept_statement = "지역 자원순환과 가족 참여를 연결한 친환경 생활문화 축제"
+            program_rows = (
+                "| 1 | 순환 체험소 | 업사이클링 제작 체험 | 가족·아동 | 재료·안전도구 확정 필요 |\n"
+                "| 2 | 로컬 그린마켓 | 지역 생산자·창작자 판매와 이야기 | 전 연령 | 참여 셀러 모집 필요 |\n"
+                "| 3 | 에코 미션투어 | 행사장 순환형 스탬프 미션 | 가족 | 동선·리워드 확정 필요 |\n"
+            )
+        elif "겨울" in theme_key or "야간" in theme_key or "빛" in theme_key:
+            concept_statement = "빛과 체류 경험을 결합한 가족형 야간 축제"
+            program_rows = (
+                "| 1 | 빛의 산책 | 조명 오브제와 이야기형 관람 동선 | 가족·전 연령 | 전기·야간 안전 검토 필요 |\n"
+                "| 2 | 가족 미션라운드 | 구간별 참여 미션과 기념 기록 | 가족 | 회차별 키트 수량 확정 필요 |\n"
+                "| 3 | 야간 로컬마켓 | 지역 먹거리·공예 판매와 소규모 공연 | 전 연령 | 셀러·공연자 섭외 필요 |\n"
+            )
+        elif "전통" in theme_key or "문화" in theme_key:
+            concept_statement = "지역의 전통 이야기를 가족 체험과 공연으로 재해석한 참여형 문화축제"
+            program_rows = (
+                "| 1 | 전통 기술 체험소 | 공예·놀이·복식 중 핵심 체험 | 가족·아동 | 종목·강사 확정 필요 |\n"
+                "| 2 | 이야기 마당 | 지역 설화와 전통공연 해설 | 전 연령 | 출연진·대본 확정 필요 |\n"
+                "| 3 | 가족 문화 미션 | 장소별 체험을 잇는 순환형 미션 | 가족 | 동선·리워드 확정 필요 |\n"
+            )
+        else:
+            concept_statement = f"{target}이 지역의 문화자원을 직접 경험하는 참여형 축제"
+            program_rows = (
+                "| 1 | 대표 체험소 | 주제 기반 핵심 참여 프로그램 | 핵심 대상 | 세부 콘텐츠 확정 필요 |\n"
+                "| 2 | 지역 이야기 무대 | 지역 창작자·주민 참여 프로그램 | 전 연령 | 출연진 확정 필요 |\n"
+                "| 3 | 순환 미션 | 행사장 체류와 분산을 돕는 참여 동선 | 가족 | 동선·리워드 확정 필요 |\n"
+            )
+        capacity = forecast.get("capacity") or (sessions * per_session) or "미정"
+        demand_range = forecast.get("range") or []
+        point = forecast.get("point")
+        if forecast.get("status") == "estimated" and len(demand_range) == 2:
+            demand_text = f"{demand_range[0]}~{demand_range[1]}명"
+            point_text = f"{point}명"
+            capacity_note = (
+                "예측 상단이 운영 정원에 도달하므로 예약 상한과 현장 대기 통제가 필요"
+                if isinstance(capacity, int) and demand_range[1] >= capacity
+                else "예측 범위가 운영 정원 안에 있어 승인 정원 기준으로 운영 가능"
+            )
+        else:
+            demand_text = "프로그램 실적 확보 전 추정 보류"
+            point_text = "산정 보류"
+            capacity_note = "실제 프로그램 참여 실적 확보 후 수요·정원 재검토 필요"
+        demo_warning = (
+            "> **시연용 데이터 경고:** 이 기획서는 시연 데이터로 생성되었으며 실제 의사결정·대외 제출에 사용할 수 없습니다.\n\n"
+            if payload.get("data_mode") == "demo"
+            else ""
+        )
+        sources = "\n".join(
+            f"- {item.get('source', '출처 미상')}: {item.get('link') or item.get('source_url') or '링크 정보 없음'}"
+            for item in news
+        ) or "- 뉴스 출처 없음"
+        return (
+            "# 4Sight 표준 축제기획서 v1.0\n\n"
+            + demo_warning
+            + "| 문서 통제 | 내용 |\n|---|---|\n"
+            + f"| 문서번호 | FS-PLAN-{briefing['id']:04d} |\n"
+            + f"| 문서상태 | 승인본 |\n| 연결 브리핑 | #{briefing['id']} |\n"
+            + f"| 승인자 | {briefing['approved_by']} |\n| 승인 시각 | {briefing['approved_at']} |\n"
+            + f"| 데이터 구분 | {'시연용' if payload.get('data_mode') == 'demo' else '수집 데이터'} |\n\n"
+            + "## 0. 행사 컨셉과 4Sight 담당 범위\n\n"
+            + f"> **행사 컨셉:** {concept_statement}\n\n"
+            + "| 구분 | 4Sight가 담당하는 기획 업무 | 주최기관·현장 담당 업무 |\n|---|---|---|\n"
+            + "| 역할 원칙 | 데이터·수요·프로그램·위험·승인자료 기획 | 현장 계약·발주·안전 최종책임은 주최기관 |\n"
+            + "| 사전기획 | 뉴스·공공행사·실제 참여 실적 조사, 수요 범위·정원 설계 | 장소 확보, 허가, 보험, 예산·조달 확정 |\n"
+            + "| 프로그램 | 컨셉, 프로그램 구성안, 회차·대기 운영 기준 제안 | 강사·출연진·셀러 계약과 현장 실행 |\n"
+            + "| 위험관리 | 혼잡·수요·예산·근거 부족 위험 체크리스트 | 법정 안전계획 승인, 의료·경비·비상대응 배치 |\n"
+            + "| 산출물 | 브리핑, 수요·정원안, 프로그램안, 승인 기획서 | 최종 실행계획서, 계약서, 현장 운영일지 |\n\n"
+            + "## 1. 의사결정 요약\n\n"
+            + "| 항목 | 확정 내용 |\n|---|---|\n"
+            + f"| 대상 지역 | {region} |\n| 기획 주제 | {theme} |\n| 핵심 대상 | {target} |\n"
+            + f"| 승인 예산 상한 | {budget_text} |\n| 의사결정 | 승인 브리핑을 기준으로 상세 설계 착수 |\n\n"
+            + "## 2. 기획 배경과 근거\n\n"
+            + f"{briefing['summary']}\n\n"
+            + "| 근거 유형 | 확인 건수 | 사용 원칙 |\n|---|---:|---|\n"
+            + f"| 시장·뉴스 | {len(news)}건 | 환경·이슈 파악 |\n"
+            + f"| 공공 축제·행사 | {len(festivals)}건 | 일정·장소 참고 |\n"
+            + f"| 프로그램 실제 참여 | {len(analogs)}건 | 수요 범위 산정 |\n\n"
+            + "## 3. 수요·수용 계획\n\n"
+            + "| 관리 항목 | 기준 |\n|---|---|\n"
+            + f"| 예상 참여 범위 | {demand_text} |\n| 기준 수요 | {point_text} |\n"
+            + f"| 수용 한도 | {capacity}명 |\n| 회차 구성 | 회차당 {per_session or '미정'}명 × {sessions or '미정'}회 |\n"
+            + f"| 운영 판단 | {capacity_note} |\n\n"
+            + "## 4. 프로그램 구성안\n\n"
+            + f"**기획 방향:** {concept_statement}\n\n"
+            + "| 순번 | 제안 프로그램 | 기획 내용 | 주요 대상 | 실행 전 확정사항 |\n|---:|---|---|---|---|\n"
+            + program_rows
+            + "\n### 운영 대안 비교\n\n"
+            + "| 구분 | 대안 A · 핵심 체험 집중형 | 대안 B · 분산 체험 순환형 |\n|---|---|---|\n"
+            + "| 구성 | 대표 체험 1종을 회차제로 운영 | 소규모 체험 2종을 순환 운영 |\n"
+            + "| 장점 | 참여 동선과 안내가 단순 | 혼잡과 대기 분산 |\n"
+            + "| 검토사항 | 단일 프로그램 집중 위험 | 운영 인력·공간 분산 필요 |\n"
+            + "| 선택 | 담당자 상세설계 단계에서 확정 | 담당자 상세설계 단계에서 확정 |\n\n"
+            + "## 5. 운영 계획\n\n"
+            + "| 운영 요소 | 현재 기준 | 확정 책임 |\n|---|---|---|\n"
+            + f"| 운영 규모 | 회차당 {per_session or '미정'}명, 총 {sessions or '미정'}회 | 행사기획 담당자 |\n"
+            + "| 장소·동선 | 지정 필요 | 현장운영 담당자 |\n| 운영 인력 | 지정 필요 | 행사기획 담당자 |\n"
+            + "| 안전·대기 대응 | 정원 통제와 비상 동선 수립 필요 | 안전관리 담당자 |\n\n"
+            + "## 6. 예산 통제\n\n"
+            + "| 항목 | 통제 기준 |\n|---|---|\n"
+            + f"| 예산 상한 | {budget_text} |\n| 세부 배분 | 견적 확보 후 지정 필요 |\n"
+            + "| 집행 원칙 | 승인 상한 초과 금지, 계약·발주는 사람이 수행 |\n\n"
+            + "## 7. 위험관리\n\n"
+            + "| 위험 | 현재 상태 | 대응 기준 |\n|---|---|---|\n"
+            + f"| 수요 초과 | {'주의' if forecast.get('status') == 'estimated' and isinstance(capacity, int) and demand_range and demand_range[1] >= capacity else '관찰'} | 예약 상한·현장 대기 통제 |\n"
+            + "| 안전·혼잡 | 상세정보 필요 | 비상 동선과 회차별 정원 확정 |\n"
+            + "| 예산 초과 | 상한 설정 | 세부 견적 승인 후 집행 |\n"
+            + "| 근거 부족 | 프로그램 실적 기준으로 판단 | 방문객 수를 프로그램 수요로 대체 금지 |\n\n"
+            + "## 8. 성과측정 계획\n\n"
+            + "| 지표 | 측정 방법 | 목표값 |\n|---|---|---|\n"
+            + "| 실제 프로그램 참여 | 회차별 입장·참여 기록 | 승인 후 설정 |\n"
+            + "| 대기·정원 초과 | 회차별 대기 및 입장 제한 기록 | 승인 후 설정 |\n"
+            + "| 안전사고 | 운영일지·사고보고 | 0건 |\n"
+            + "| 예산 집행 | 승인 예산 대비 실제 집행 | 승인 상한 이내 |\n\n"
+            + "## 9. 승인 및 변경관리\n\n"
+            + "| 항목 | 기준 |\n|---|---|\n"
+            + f"| 최초 승인 | {briefing['approved_by']} · {briefing['approved_at']} |\n"
+            + "| 담당 조직 | 지정 필요 |\n| 변경 통제 | 예산·일정·수용인원 변경 시 재검토 |\n"
+            + "| 사람의 책임 | 대외 제출, 계약, 발주, 현장 안전 최종 결정 |\n\n"
+            + "### 근거 출처\n"
+            + sources
+            + "\n\n## 부록 A. 시각자료 운영 기준\n\n"
+            + "> 아래 이미지는 실제 축제 벤치마크 사진입니다. 다만 현재 기획 대상 행사의 현장 사진은 아님을 명확히 표시하며, 컨셉·프로그램·동선 참고용으로만 사용합니다.\n\n"
+            + "| 벤치마크 축제 | 참고 목적 | 출처·작가·라이선스 |\n|---|---|---|\n"
+            + "| 안동 탈춤축제·하회마을 | 전통 체험·공연 구성 참고 | Wikimedia Commons · Robert · CC BY 3.0 |\n"
+            + "| 진주 남강 유등축제 | 야간 조명·관람 동선 참고 | Wikimedia Commons · Asfreeas · CC BY-SA 3.0 |\n"
+            + "| 서울 빛초롱축제 2014 | 도심 수변형 전시·혼잡 분산 참고 | Wikimedia Commons · travel oriented · CC BY-SA 2.0 |\n\n"
+            + "사진 원본 링크와 라이선스 전문은 앱의 Third-Party Notices에서 확인할 수 있습니다.\n"
+        )
+
     def create_plan(self, briefing_id: int) -> Dict[str, Any]:
         briefing = self.get_briefing(briefing_id)
         if briefing["status"] != "approved":
@@ -110,40 +256,11 @@ class FestivalAgentService:
             return existing
         now = datetime.now(KST).isoformat(timespec="seconds")
         request = briefing["payload"].get("request", {})
-        forecast = briefing["payload"].get("forecast", {})
-        demo_warning = (
-            "> **시연용 데이터 경고:** 이 기획서는 번들 시연 데이터로 생성되었으며 실제 의사결정·대외 제출에 사용할 수 없습니다.\n\n"
-            if briefing["payload"].get("data_mode") == "demo"
-            else ""
-        )
-        demand_text = (
-            f"{forecast['range'][0]}~{forecast['range'][1]}명(수용 한도 {forecast['capacity']}명)"
-            if forecast.get("status") == "estimated"
-            else "프로그램별 실적 확보 전 수치 추정 보류"
-        )
-        content = (
-            "# 4Sight 지역 문화축제 기획서\n\n"
-            + demo_warning
-            + f"- 승인자: {briefing['approved_by']}\n"
-            f"- 승인 시각: {briefing['approved_at']}\n\n"
-            f"- 대상 지역: {request.get('region', '미정')}\n"
-            f"- 기획 주제: {request.get('theme', '지역 문화 체험')}\n\n"
-            "## 기획 근거\n"
-            f"{briefing['summary']}\n\n"
-            "## 수요 및 운영 기준\n"
-            f"- 예상 참여: {demand_text}\n"
-            f"- 예산 상한: {int(request.get('budget', 0)):,}원\n"
-            f"- 수용 한도: {forecast.get('capacity', '미정')}명\n\n"
-            "## 프로그램 대안\n"
-            "### 대안 A · 핵심 체험 집중형\n대표 체험 1종을 회차제로 운영하고 가족 참여 동선을 단순화합니다.\n\n"
-            "### 대안 B · 분산 체험 순환형\n소규모 체험 2종을 순환 배치해 혼잡과 대기 위험을 낮춥니다.\n\n"
-            "## 승인 조건\n최종 예산·일정·수용인원은 담당자가 다시 확인합니다. 대외 제출과 계약·발주는 사람이 수행합니다.\n"
-            "\n## 근거 출처\n"
-            + "\n".join(f"- {item.get('source', '출처 미상')}: {item.get('link', '')}" for item in briefing["payload"].get("news", []))
-            + "\n"
-        )
+        title_prefix = "[시연용] " if briefing["payload"].get("data_mode") == "demo" else ""
+        title = f"{title_prefix}4Sight 표준 축제기획서 · {request.get('region', '미정')} · {request.get('theme', '지역 문화 체험')}"
+        content = self.render_plan_content(briefing)
         self.db.execute(
             "INSERT OR IGNORE INTO plans(briefing_id, created_at, title, content) VALUES (?, ?, ?, ?)",
-            (briefing_id, now, "4Sight 지역 문화축제 기획안", content),
+            (briefing_id, now, title, content),
         )
         return self.db.one("SELECT * FROM plans WHERE briefing_id = ?", (briefing_id,))

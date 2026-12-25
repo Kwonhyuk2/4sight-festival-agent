@@ -47,6 +47,71 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("근거", plan["content"])
         self.assertIn("승인", plan["content"])
 
+    def test_plan_uses_one_standard_template_with_explicit_unknowns(self):
+        briefing = self.service.create_briefing(
+            news=self.sample_news(),
+            request={
+                "data_mode": "demo",
+                "region": "서울",
+                "theme": "가족 야간 문화 체험",
+                "target_audience": "가족",
+                "capacity_per_session": 20,
+                "sessions": 4,
+                "budget": 5_000_000,
+            },
+            analogs=[{"program_attendance": 60, "source": "운영대장"}],
+        )
+        self.service.approve_briefing(briefing["id"], "행사기획 담당자")
+        plan = self.service.create_plan(briefing["id"])
+
+        required_sections = (
+            "# 4Sight 표준 축제기획서 v1.0",
+            "## 0. 행사 컨셉과 4Sight 담당 범위",
+            "## 1. 의사결정 요약",
+            "## 2. 기획 배경과 근거",
+            "## 3. 수요·수용 계획",
+            "## 4. 프로그램 구성안",
+            "## 5. 운영 계획",
+            "## 6. 예산 통제",
+            "## 7. 위험관리",
+            "## 8. 성과측정 계획",
+            "## 9. 승인 및 변경관리",
+        )
+        for section in required_sections:
+            self.assertIn(section, plan["content"])
+        self.assertIn(f"FS-PLAN-{briefing['id']:04d}", plan["content"])
+        self.assertIn("담당 조직 | 지정 필요", plan["content"])
+        self.assertIn("| 실제 프로그램 참여 | 회차별 입장·참여 기록 | 승인 후 설정 |", plan["content"])
+        self.assertIn("시연용 데이터 경고", plan["content"])
+        self.assertIn("빛과 체류 경험을 결합한 가족형 야간 축제", plan["content"])
+        self.assertIn("데이터·수요·프로그램·위험·승인자료 기획", plan["content"])
+        self.assertIn("현장 계약·발주·안전 최종책임은 주최기관", plan["content"])
+        self.assertIn("빛의 산책", plan["content"])
+        self.assertIn("## 부록 A. 시각자료 운영 기준", plan["content"])
+        self.assertIn("실제 축제 벤치마크 사진", plan["content"])
+        self.assertIn("현재 기획 대상 행사의 현장 사진은 아님", plan["content"])
+        self.assertIn("Wikimedia Commons", plan["content"])
+
+    def test_plan_marks_missing_budget_unknown_and_demo_title_visible(self):
+        briefing = self.service.create_briefing(
+            news=[],
+            request={
+                "data_mode": "demo",
+                "region": "서울",
+                "theme": "테스트",
+                "capacity_per_session": 20,
+                "sessions": 4,
+            },
+            analogs=[],
+        )
+        self.service.approve_briefing(briefing["id"], "승인자")
+        plan = self.service.create_plan(briefing["id"])
+
+        self.assertTrue(plan["title"].startswith("[시연용]"))
+        self.assertIn("| 승인 예산 상한 | 미정 |", plan["content"])
+        self.assertIn("| 예산 상한 | 미정 |", plan["content"])
+        self.assertNotIn("| 예산 상한 | 0원 |", plan["content"])
+
     def test_approval_is_immutable_and_requires_nonempty_approver(self):
         briefing = self.service.create_briefing(news=[])
         with self.assertRaises(ValueError):

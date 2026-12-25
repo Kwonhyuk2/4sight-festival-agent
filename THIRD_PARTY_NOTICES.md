@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-4Sight v0.4 includes the following open-source components in its native desktop bundle.
+4Sight v0.5 includes the following open-source components in its native desktop bundle.
 
 ## QtAwesome 1.4.2
 
@@ -74,6 +74,66 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-## Existing runtime components
+## PySide6 / Qt 6.8.3 and shiboken6 6.8.3
 
-The native bundle also contains PySide6/Qt and transitive Python dependencies under their respective licenses. This notice supplements, and does not replace, license files distributed by those components.
+- Projects: https://wiki.qt.io/Qt_for_Python and https://www.qt.io/
+- Copyright: The Qt Company Ltd. and other contributors
+- License options in the distributed wheel: GNU Lesser General Public License v3, GNU General Public License v2, or GNU General Public License v3
+- Use in 4Sight: native application framework, widgets, charts, platform integration, and Python/C++ binding runtime
+
+4Sight uses the dynamically linked framework files supplied by the official PySide6 wheels and does not modify Qt or shiboken. Full relevant license texts are included in `licenses/LGPL-3.0.txt`, `licenses/GPL-2.0.txt`, and `licenses/GPL-3.0.txt`. Qt source and license information is available from https://www.qt.io/download-open-source and https://code.qt.io/.
+
+## Python 3.9
+
+- Project: https://www.python.org/
+- Copyright: Python Software Foundation and contributors
+- License: Python Software Foundation License 2.0
+- Use in 4Sight: embedded Python runtime and standard library
+
+The full license text is included in `licenses/Python-2.0.txt`.
+
+## NumPy 2.0.2
+
+- Project: https://numpy.org/
+- Copyright: NumPy Developers and third-party numerical-library contributors listed in the supplied license file
+- License: BSD-3-Clause with bundled third-party notices
+- Use in 4Sight: numerical array runtime used by pyqtgraph
+
+The complete upstream wheel license, including third-party attributions, is included in `licenses/NumPy-LICENSE.txt`.
+
+## QtPy 2.4.3
+
+- Project: https://github.com/spyder-ide/qtpy
+- Copyright: Spyder Project Contributors
+- License: MIT
+- Use in 4Sight: Qt binding compatibility layer loaded by QtAwesome
+
+The full license text is included in `licenses/QtPy-LICENSE.txt`.
+
+## PyInstaller 6.22.3 bootloader
+
+- Project: https://pyinstaller.org/
+- Copyright: PyInstaller Development Team and contributors
+- License: GNU General Public License v2 with the PyInstaller bootloader exception
+- Use in 4Sight: native executable bootloader and application bundle assembly
+
+The complete upstream `COPYING.txt`, including the bootloader exception, is included in `licenses/PyInstaller-COPYING.txt`.
+
+## Report benchmark photography · Wikimedia Commons
+
+The report viewer includes three photographs of real Korean festivals as planning benchmarks. They are not photographs of the event currently being planned by 4Sight and must not be used as evidence of that event, its location, participants, or operating results.
+
+| Asset | Photographer | Source | License |
+|---|---|---|---|
+| Andong Mask Dance Festival 2006 / Hahoe Folk Village | Robert | https://commons.wikimedia.org/wiki/File:Andong_Mask_Dance_Festival_2006-01.jpg | CC BY 3.0 |
+| Jinju Namgang Lantern Festival | Asfreeas | https://commons.wikimedia.org/wiki/File:Jinju_namgang_lantern_festival_castle_Beacon_lantern.jpg | CC BY-SA 3.0 |
+| Seoul Lantern Festival 2014 | travel oriented | https://commons.wikimedia.org/wiki/File:Seoul_Lantern_Festival_2014.jpg | CC BY-SA 2.0 |
+
+- Use in 4Sight: report cover and clearly labelled actual-festival benchmark gallery
+- Modifications: originals were resized for offline application display; no substantive content edits were made.
+
+The complete license texts are included in `licenses/CC-BY-3.0.txt`, `licenses/CC-BY-SA-3.0.txt`, and `licenses/CC-BY-SA-2.0.txt`.
+
+## 4Sight application source
+
+The application source is licensed under the MIT License. A copy is included in `licenses/4Sight/LICENSE` inside the native bundle.

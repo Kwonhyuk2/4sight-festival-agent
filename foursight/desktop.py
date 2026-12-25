@@ -1,12 +1,14 @@
 import os
+import re
 import sys
+from html import escape
 from typing import Any, Dict, Optional
 
 import qtawesome as qta
 import pyqtgraph as pg
 from PySide6.QtCharts import QBarCategoryAxis, QBarSeries, QBarSet, QChart, QChartView, QValueAxis
 from PySide6.QtCore import QObject, QMargins, QPointF, QRunnable, QRectF, Qt, QThreadPool, QTimer, Signal, Slot
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtGui import QColor, QFont, QPainter, QPen, QTextDocument
 from PySide6.QtWidgets import (
     QApplication,
     QAbstractItemView,
@@ -24,6 +26,7 @@ from PySide6.QtWidgets import (
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
+    QTextBrowser,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -33,6 +36,7 @@ from .app import Runtime
 from .desktop_calendar import FestivalCalendarWidget, festival_date_range
 from .forecast import usable_program_analogs
 from .paths import get_data_dir
+from .report_assets import REPORT_IMAGES, report_asset_path
 
 GREEN = "#B44932"
 GREEN_DARK = "#3A1C16"
@@ -52,6 +56,9 @@ QLabel#brand-sub {{ color: #E7B7A8; font-size: 10px; font-weight: 700; letter-sp
 QListWidget#navigation {{ background: transparent; border: none; color: #E8CEC5; outline: none; font-size: 14px; }}
 QListWidget#navigation::item {{ padding: 15px 14px; margin: 3px 10px; border-radius: 9px; }}
 QListWidget#navigation::item:selected {{ background: {GREEN}; color: white; font-weight: 700; }}
+QListWidget#plan-browser {{ background: transparent; border: none; outline: none; color: {INK}; }}
+QListWidget#plan-browser::item {{ background: white; border: 1px solid {BORDER}; border-radius: 9px; padding: 11px 10px; margin: 2px 0; }}
+QListWidget#plan-browser::item:selected {{ background: {GREEN_SOFT}; border-color: {GREEN}; color: {GREEN_DARK}; font-weight: 800; }}
 QFrame.card {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 14px; }}
 QLabel.section-title {{ font-size: 21px; font-weight: 750; color: {INK}; }}
 QLabel.eyebrow {{ color: {GREEN}; font-size: 10px; font-weight: 800; letter-spacing: 2px; }}
@@ -98,12 +105,13 @@ class KpiCard(QFrame):
 
 
 class DemandRangePlot(pg.PlotWidget):
-    """Decision-first range visual: low–point–high with a capacity marker."""
+    """Decision plot combining actual records, forecast range, and capacity."""
 
     def __init__(self, parent=None):
         super().__init__(parent=parent, background=None)
         self.setObjectName("demand-range-plot")
         self.values = (0, 0, 0, 0)
+        self.actual_values = ()
         self.setMinimumHeight(220)
         self.setMaximumHeight(240)
         self.setBackground(SURFACE)
@@ -114,14 +122,15 @@ class DemandRangePlot(pg.PlotWidget):
         plot_item.hideAxis("left")
         plot_item.hideAxis("bottom")
         plot_item.setContentsMargins(0, 0, 0, 0)
-        self.setYRange(-0.65, 0.65, padding=0)
+        self.setYRange(-0.65, 0.78, padding=0)
 
-    def set_values(self, minimum: float, point: float, maximum: float, capacity: float):
+    def set_values(self, minimum: float, point: float, maximum: float, capacity: float, actual_values=()):
         values = tuple(int(value or 0) for value in (minimum, point, maximum, capacity))
         self.values = values
+        self.actual_values = tuple(int(value) for value in actual_values if value is not None)
         minimum, point, maximum, capacity = values
         self.clear()
-        upper = max(100, maximum, capacity, 1)
+        upper = max(100, maximum, capacity, *self.actual_values, 1)
         self.setXRange(0, upper * 1.12, padding=0)
         if maximum > 0:
             self.plot(
@@ -155,6 +164,20 @@ class DemandRangePlot(pg.PlotWidget):
                 text = pg.TextItem(label, color=INK, anchor=(0.5, 0.5))
                 text.setPos(value, y)
                 self.addItem(text)
+        if self.actual_values:
+            actual_label = pg.TextItem("프로그램 실제 참여 기록", color=MUTED, anchor=(0, 0.5))
+            actual_label.setPos(0, 0.58)
+            self.addItem(actual_label)
+            y_positions = [0.34 + (index % 2) * 0.10 for index in range(len(self.actual_values))]
+            self.addItem(
+                pg.ScatterPlotItem(
+                    list(self.actual_values),
+                    y_positions,
+                    size=11,
+                    brush=pg.mkBrush("#D99178"),
+                    pen=pg.mkPen(SURFACE, width=2),
+                )
+            )
         if capacity > 0:
             capacity_line = pg.InfiniteLine(
                 pos=capacity,
@@ -303,7 +326,7 @@ class FourSightDesktopWindow(QMainWindow):
         self.navigation.setCurrentRow(0)
         side.addWidget(self.navigation)
         side.addStretch()
-        version = QLabel("Native desktop · v0.4")
+        version = QLabel("Native desktop · v0.5")
         version.setStyleSheet("color:#C99888;font-size:10px;")
         side.addWidget(version)
         shell.addWidget(sidebar)
@@ -580,6 +603,39 @@ class FourSightDesktopWindow(QMainWindow):
             kpis.addWidget(card, 1)
         layout.addLayout(kpis)
 
+        decision_brief = self._card(name="decision-brief")
+        decision_layout = QHBoxLayout(decision_brief)
+        decision_layout.setContentsMargins(18, 12, 18, 12)
+        decision_layout.setSpacing(0)
+
+        def add_decision_cell(icon_name, title, value_attr, detail_attr):
+            cell = QWidget()
+            cell_layout = QHBoxLayout(cell)
+            cell_layout.setContentsMargins(10, 2, 18, 2)
+            icon = QLabel()
+            icon.setPixmap(qta.icon(icon_name, color=GREEN).pixmap(20, 20))
+            cell_layout.addWidget(icon)
+            copy = QVBoxLayout()
+            copy.setSpacing(1)
+            title_label = QLabel(title)
+            title_label.setStyleSheet(f"color:{MUTED};font-size:9px;font-weight:800;")
+            value_label = QLabel("정보 없음")
+            value_label.setStyleSheet(f"color:{INK};font-size:14px;font-weight:800;")
+            detail_label = QLabel("브리핑 데이터 필요")
+            detail_label.setStyleSheet(f"color:{MUTED};font-size:10px;")
+            copy.addWidget(title_label)
+            copy.addWidget(value_label)
+            copy.addWidget(detail_label)
+            cell_layout.addLayout(copy, 1)
+            setattr(self, value_attr, value_label)
+            setattr(self, detail_attr, detail_label)
+            decision_layout.addWidget(cell, 1)
+
+        add_decision_cell("fa5s.traffic-light", "운영 판단", "demand_decision_label", "demand_decision_detail")
+        add_decision_cell("fa5s.users-cog", "회차 운영", "operation_scale_value", "operation_scale_detail")
+        add_decision_cell("fa5s.project-diagram", "근거 준비", "evidence_readiness_value", "evidence_readiness_detail")
+        layout.addWidget(decision_brief)
+
         charts = QHBoxLayout()
         demand_card = self._card()
         demand_card.setMaximumHeight(315)
@@ -587,9 +643,14 @@ class FourSightDesktopWindow(QMainWindow):
         title = QLabel("수요예측 범위와 운영 정원")
         title.setProperty("class", "section-title")
         demand_layout.addWidget(title)
-        subtitle = QLabel("예측 범위의 기준점과 승인된 운영 정원을 한 축에서 비교")
+        subtitle = QLabel("실제 참여 기록의 분포, 예측 범위, 기준점과 승인 정원을 한 축에서 비교")
         subtitle.setProperty("class", "muted")
         demand_layout.addWidget(subtitle)
+        self.demand_chart_status = QLabel("프로그램 실적을 불러오면 운영 판단이 표시됩니다")
+        self.demand_chart_status.setStyleSheet(
+            f"background:{GREEN_SOFT};color:{GREEN_DARK};padding:6px 9px;border-radius:7px;font-size:10px;font-weight:800;"
+        )
+        demand_layout.addWidget(self.demand_chart_status)
         self.demand_visual = DemandRangePlot()
         demand_layout.addWidget(self.demand_visual)
         charts.addWidget(demand_card, 3)
@@ -715,32 +776,54 @@ class FourSightDesktopWindow(QMainWindow):
         layout = QHBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(13)
-        gate = self._card()
-        gate_layout = QVBoxLayout(gate)
-        gate_layout.setContentsMargins(20, 20, 20, 20)
-        heading = QLabel("담당자 승인 게이트")
+
+        browser = self._card()
+        browser_layout = QVBoxLayout(browser)
+        browser_layout.setContentsMargins(18, 18, 18, 18)
+        heading = QLabel("승인 문서함")
         heading.setProperty("class", "section-title")
-        gate_layout.addWidget(heading)
+        browser_layout.addWidget(heading)
         self.plan_gate_status = QLabel("브리핑 검토 대기")
         self.plan_gate_status.setWordWrap(True)
-        self.plan_gate_status.setStyleSheet(f"background:{GREEN_SOFT};color:{GREEN};padding:14px;border-radius:9px;font-weight:700;")
-        gate_layout.addWidget(self.plan_gate_status)
-        gate_layout.addWidget(QLabel("Agent는 근거·예측·대안을 만들고, 담당자가 조건과 최종안을 승인합니다."))
-        gate_layout.addStretch()
-        open_brief = QPushButton("브리핑 대시보드에서 검토")
-        open_brief.clicked.connect(lambda: self.navigation.setCurrentRow(0))
-        gate_layout.addWidget(open_brief)
-        layout.addWidget(gate, 2)
+        self.plan_gate_status.setStyleSheet(
+            f"background:{GREEN_SOFT};color:{GREEN_DARK};padding:12px;border-radius:9px;font-weight:800;"
+        )
+        browser_layout.addWidget(self.plan_gate_status)
+        browser_note = QLabel("승인된 문서는 동일한 표준 양식과 최초 승인 이력을 유지합니다.")
+        browser_note.setWordWrap(True)
+        browser_note.setProperty("class", "muted")
+        browser_layout.addWidget(browser_note)
+        self.plan_list = QListWidget()
+        self.plan_list.setObjectName("plan-browser")
+        self.plan_list.setSpacing(4)
+        self.plan_list.setWordWrap(True)
+        self.plan_list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.plan_list.currentRowChanged.connect(self._select_plan)
+        browser_layout.addWidget(self.plan_list, 1)
+        layout.addWidget(browser, 2)
 
         plan_card = self._card()
         plan_layout = QVBoxLayout(plan_card)
         plan_layout.setContentsMargins(20, 20, 20, 20)
-        heading = QLabel("추적 가능한 기획서")
+        document_header = QHBoxLayout()
+        document_copy = QVBoxLayout()
+        heading = QLabel("4Sight 표준 축제기획서")
         heading.setProperty("class", "section-title")
-        plan_layout.addWidget(heading)
-        self.plan_text = QTextEdit()
-        self.plan_text.setReadOnly(True)
-        self.plan_text.setPlaceholderText("승인된 브리핑을 기반으로 생성된 기획서가 여기에 표시됩니다.")
+        document_copy.addWidget(heading)
+        subtitle = QLabel("문서통제 · 근거 · 수요 · 운영 · 예산 · 위험 · 성과 · 승인")
+        subtitle.setProperty("class", "muted")
+        document_copy.addWidget(subtitle)
+        document_header.addLayout(document_copy, 1)
+        version_badge = QLabel("STANDARD v1.0")
+        version_badge.setStyleSheet(
+            f"background:{GREEN_DARK};color:white;border-radius:8px;padding:8px 11px;font-size:9px;font-weight:800;"
+        )
+        document_header.addWidget(version_badge)
+        plan_layout.addLayout(document_header)
+        self.plan_text = QTextBrowser()
+        self.plan_text.setOpenExternalLinks(True)
+        self.plan_text.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.plan_text.setPlaceholderText("승인된 표준 기획서가 여기에 표시됩니다.")
         plan_layout.addWidget(self.plan_text, 1)
         layout.addWidget(plan_card, 5)
         return page
@@ -863,11 +946,33 @@ class FourSightDesktopWindow(QMainWindow):
         self.briefing_context_status.setText("승인 완료" if briefing.get("status") == "approved" else "검토 대기")
         self.snapshot_title.setText(f"#{briefing['id']} · {briefing['title']}")
         self.snapshot_summary.setText(briefing["summary"])
-        values = [demand_range[0], point, demand_range[1], capacity]
-        self.demand_visual.set_values(*values)
-        self._set_demand_series(self.snapshot_demand_series, values)
         analogs = payload.get("analogs", [])
-        self.evidence_visual.set_counts(len(news), len(festivals), len(usable_program_analogs(analogs)))
+        usable_analogs = usable_program_analogs(analogs)
+        actual_values = [item["program_attendance"] for item in usable_analogs]
+        values = [demand_range[0], point, demand_range[1], capacity]
+        self.demand_visual.set_values(*values, actual_values=actual_values)
+        self._set_demand_series(self.snapshot_demand_series, values)
+        self.evidence_visual.set_counts(len(news), len(festivals), len(usable_analogs))
+        request = payload.get("request", {})
+        sessions = int(request.get("sessions") or 0)
+        per_session = int(request.get("capacity_per_session") or 0)
+        if forecast.get("status") == "estimated":
+            if capacity and demand_range[1] >= capacity:
+                self.demand_decision_label.setText("정원 상단 도달")
+                self.demand_decision_detail.setText("예약 상한·현장 대기 통제 필요")
+                self.demand_chart_status.setText(f"운영 판단 · 예측 상단 {demand_range[1]}명 / 정원 {capacity}명 · 추가 예약 통제")
+            else:
+                self.demand_decision_label.setText("정원 내 운영 가능")
+                self.demand_decision_detail.setText(f"예측 상단 {demand_range[1]}명 · 정원 {capacity}명")
+                self.demand_chart_status.setText(f"운영 판단 · 예측 범위 {demand_range[0]}–{demand_range[1]}명 / 정원 {capacity}명")
+        else:
+            self.demand_decision_label.setText("수요 산정 보류")
+            self.demand_decision_detail.setText("프로그램 실제 참여 기록 필요")
+            self.demand_chart_status.setText("수요 판단 보류 · 프로그램 실제 참여 기록을 확보하세요")
+        self.operation_scale_value.setText(f"{per_session}명 × {sessions}회" if per_session and sessions else "운영 규모 미정")
+        self.operation_scale_detail.setText(f"승인 정원 {capacity}명" if capacity else "정원 설정 필요")
+        self.evidence_readiness_value.setText(f"실제 참여 {len(usable_analogs)}건")
+        self.evidence_readiness_detail.setText(f"뉴스 {len(news)} · 공공행사 {len(festivals)}")
         self._populate_news(news)
         self._populate_festivals(festivals)
         self.calendar_widget.set_festivals(festivals)
@@ -889,14 +994,20 @@ class FourSightDesktopWindow(QMainWindow):
             prefix = "시연용 데이터 · " if is_demo else ""
             self.approval_status.setText(prefix + "검토 대기 · 담당자 승인이 필요합니다")
             self.plan_gate_status.setText(prefix + "브리핑 검토 대기 · 승인 전에는 기획서를 생성할 수 없습니다")
-        if plans:
-            self.plan_text.setMarkdown(plans[0].get("content", ""))
+        self._populate_plans(plans)
 
     def _clear_state(self):
         for card in (self.kpi_news, self.kpi_festivals, self.kpi_demand, self.kpi_capacity):
             card.value_label.setText("–")
         self.demand_visual.set_values(0, 0, 0, 0)
         self.evidence_visual.set_counts(0, 0, 0)
+        self.demand_decision_label.setText("정보 없음")
+        self.demand_decision_detail.setText("브리핑 데이터 필요")
+        self.operation_scale_value.setText("정보 없음")
+        self.operation_scale_detail.setText("브리핑 데이터 필요")
+        self.evidence_readiness_value.setText("정보 없음")
+        self.evidence_readiness_detail.setText("브리핑 데이터 필요")
+        self.demand_chart_status.setText("프로그램 실적을 불러오면 운영 판단이 표시됩니다")
         self.briefing_context_title.setText("브리핑 없음")
         self.briefing_context_meta.setText("새 브리핑을 실행하면 수집 기준과 상태가 표시됩니다.")
         self.briefing_context_status.setText("대기")
@@ -906,6 +1017,107 @@ class FourSightDesktopWindow(QMainWindow):
         self.calendar_widget.set_festivals([])
         self._reset_calendar_detail()
         self.data_mode_badge.hide()
+        self._populate_plans([])
+
+    def _populate_plans(self, plans):
+        selected = None
+        current_item = self.plan_list.currentItem()
+        if current_item:
+            selected = current_item.data(Qt.UserRole)
+        self.plan_rows = {plan["id"]: plan for plan in plans}
+        self.plan_list.blockSignals(True)
+        self.plan_list.clear()
+        selected_row = 0
+        for row, plan in enumerate(plans):
+            display_title = plan.get("title", "표준 축제기획서")
+            display_title = display_title.replace("[시연용] 4Sight 표준 축제기획서 · ", "[시연용] ")
+            display_title = display_title.replace("4Sight 표준 축제기획서 · ", "")
+            item = QListWidgetItem(
+                f"{display_title}\n"
+                f"브리핑 #{plan.get('briefing_id')} · {plan.get('created_at', '')}"
+            )
+            item.setData(Qt.UserRole, plan["id"])
+            self.plan_list.addItem(item)
+            if plan["id"] == selected:
+                selected_row = row
+        self.plan_list.blockSignals(False)
+        if plans:
+            self.plan_list.setCurrentRow(selected_row)
+            self._select_plan(selected_row)
+        else:
+            self.plan_text.clear()
+
+    def _render_plan_report_html(self, plan):
+        content = plan.get("content", "")
+
+        def field(label, fallback="미정"):
+            match = re.search(rf"\|\s*{re.escape(label)}\s*\|\s*([^|\n]+)", content)
+            return escape(match.group(1).strip()) if match else fallback
+
+        markdown = QTextDocument()
+        markdown.setDefaultStyleSheet(
+            f"body {{ color:{INK}; font-size:12px; line-height:1.55; }} "
+            f"h1 {{ color:{GREEN_DARK}; font-size:26px; margin-top:28px; }} "
+            f"h2 {{ color:{GREEN_DARK}; font-size:20px; margin-top:26px; border-bottom:1px solid {BORDER}; padding-bottom:6px; }} "
+            f"h3 {{ color:{GREEN}; font-size:15px; margin-top:20px; }} "
+            f"table {{ border-collapse:collapse; margin:8px 0 18px 0; }} "
+            f"th {{ background:{GREEN_DARK}; color:white; padding:8px; }} "
+            f"td {{ border:1px solid {BORDER}; padding:8px; vertical-align:top; }} "
+            f"blockquote {{ background:{GREEN_SOFT}; color:{GREEN_DARK}; padding:10px; border-left:4px solid {GREEN}; }}"
+        )
+        markdown.setMarkdown(content)
+        report_html = markdown.toHtml()
+        title_text = plan.get("title", "")
+        if "겨울" in title_text or "야간" in title_text or "빛" in title_text:
+            hero_asset = REPORT_IMAGES[1]
+        else:
+            hero_asset = REPORT_IMAGES[2]
+        images = []
+        for asset in REPORT_IMAGES:
+            image_uri = report_asset_path(asset["filename"]).resolve().as_uri()
+            images.append(
+                f'<td width="33%" style="padding:4px;">'
+                f'<img src="{image_uri}" height="90"><br>'
+                f'<b>{escape(asset["label"])}</b><br>'
+                f'<span style="color:{MUTED};font-size:9px;">{escape(asset["reference"])}<br>'
+                f'Photo · {escape(asset["photographer"])} · {escape(asset["license"])}<br>'
+                f'<a href="{escape(asset["source"])}">Wikimedia Commons 원본</a></span></td>'
+            )
+        cover = f"""
+        <table width="100%" cellspacing="0" cellpadding="0" style="background:{GREEN_DARK};color:white;">
+          <tr><td style="padding:22px 24px;">
+            <span style="font-size:10px;letter-spacing:2px;color:#E8B5A5;">4SIGHT APPROVED PLANNING REPORT</span><br>
+            <span style="font-size:27px;font-weight:700;">{escape(plan.get('title', '4Sight 표준 축제기획서'))}</span><br><br>
+            <span style="font-size:11px;color:#F3D9D1;">문서번호 {field('문서번호')} · 승인자 {field('승인자')} · {field('승인 시각')}</span>
+          </td></tr>
+        </table>
+        <p style="margin:0;"><img src="{report_asset_path(hero_asset['filename']).resolve().as_uri()}" width="500"></p>
+        <table width="100%" cellspacing="0" cellpadding="10" style="background:{GREEN_SOFT};">
+          <tr>
+            <td width="33%"><span style="color:{MUTED};font-size:9px;">대상 지역</span><br><b>{field('대상 지역')}</b></td>
+            <td width="34%"><span style="color:{MUTED};font-size:9px;">기획 주제</span><br><b>{field('기획 주제')}</b></td>
+            <td width="33%"><span style="color:{MUTED};font-size:9px;">승인 예산 상한</span><br><b>{field('승인 예산 상한')}</b></td>
+          </tr>
+        </table>
+        <h2 style="color:{GREEN_DARK};margin-top:24px;">REPORT CONTENTS</h2>
+        <table width="100%" cellspacing="0" cellpadding="8" style="background:#FBF6F1;">
+          <tr><td width="25%"><b>00–03</b><br>컨셉·역할·근거·수요</td><td width="25%"><b>04–06</b><br>프로그램·운영·예산</td><td width="25%"><b>07–09</b><br>위험·성과·승인</td><td width="25%"><b>APPENDIX</b><br>사진·출처</td></tr>
+        </table>
+        <h2 style="color:{GREEN_DARK};margin-top:24px;">ACTUAL FESTIVAL BENCHMARKS</h2>
+        <p style="color:{AMBER};font-weight:700;">실제 축제 현장 사진입니다. 단, 현재 기획 대상 행사의 사진은 아닙니다.</p>
+        <table width="100%" cellspacing="2" cellpadding="0"><tr>{''.join(images)}</tr></table>
+        <p style="color:{MUTED};font-size:9px;">Wikimedia Commons · 사진별 작가·라이선스·원본 링크는 문서 부록 및 Third-Party Notices에 기록했습니다.</p>
+        <hr>
+        """
+        return re.sub(r"(<body[^>]*>)", rf"\1{cover}", report_html, count=1)
+
+    def _select_plan(self, row):
+        item = self.plan_list.item(row)
+        if not item:
+            return
+        plan = getattr(self, "plan_rows", {}).get(item.data(Qt.UserRole))
+        if plan:
+            self.plan_text.setHtml(self._render_plan_report_html(plan))
 
     def _populate_news(self, rows):
         self.news_table.setRowCount(len(rows))

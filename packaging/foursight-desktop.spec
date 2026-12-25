@@ -5,10 +5,25 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files
 
 ROOT = Path(SPECPATH).parent
-PACKAGE_DATA = collect_data_files("foursight", includes=["resources/data/*.json"])
+PACKAGE_DATA = collect_data_files("foursight", includes=["resources/data/*.json", "resources/report/*.jpg"])
 PACKAGE_DATA += collect_data_files("qtawesome")
 PACKAGE_DATA += [(str(ROOT / "THIRD_PARTY_NOTICES.md"), ".")]
-for license_name in ("SIL-OFL-1.1.txt", "Apache-2.0.txt", "CC-BY-4.0.txt"):
+PACKAGE_DATA += [(str(ROOT / "LICENSE"), "licenses/4Sight")]
+for license_name in (
+    "SIL-OFL-1.1.txt",
+    "Apache-2.0.txt",
+    "CC-BY-4.0.txt",
+    "LGPL-3.0.txt",
+    "GPL-2.0.txt",
+    "GPL-3.0.txt",
+    "Python-2.0.txt",
+    "NumPy-LICENSE.txt",
+    "QtPy-LICENSE.txt",
+    "PyInstaller-COPYING.txt",
+    "CC-BY-3.0.txt",
+    "CC-BY-SA-3.0.txt",
+    "CC-BY-SA-2.0.txt",
+):
     PACKAGE_DATA.append((str(ROOT / "licenses" / license_name), "licenses"))
 
 analysis = Analysis(
@@ -54,7 +69,7 @@ if sys.platform == "darwin":
         bundle_identifier="com.foursight.festival-agent",
         info_plist={
             "CFBundleDisplayName": "4Sight",
-            "CFBundleShortVersionString": "0.4.0",
+            "CFBundleShortVersionString": "0.5.0",
             "NSHighResolutionCapable": True,
         },
     )

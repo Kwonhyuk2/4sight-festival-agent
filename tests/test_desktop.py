@@ -7,6 +7,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QWidget
 
 from foursight.app import Runtime
@@ -169,8 +170,11 @@ class DesktopAppTest(unittest.TestCase):
         self.assertIsNotNone(self.window.findChild(QWidget, "demand-range-plot"))
         self.assertIsNotNone(self.window.findChild(QWidget, "evidence-quality"))
         self.assertEqual(self.window.demand_visual.values, (54, 64, 74, 80))
+        self.assertEqual(self.window.demand_visual.actual_values, (55, 72, 64))
         self.assertLessEqual(self.window.demand_visual.maximumHeight(), 240)
         self.assertEqual(self.window.evidence_visual.counts, (2, 3, 3))
+        self.assertIn("정원", self.window.demand_decision_label.text())
+        self.assertIn("회", self.window.operation_scale_value.text())
         self.assertEqual(self.window.kpi_demand.property("priority"), "primary")
         self.assertTrue(
             all(
@@ -183,6 +187,43 @@ class DesktopAppTest(unittest.TestCase):
                 )
             )
         )
+
+    def test_approved_plan_workspace_lists_and_switches_standard_documents(self):
+        self.runtime.service.approve_briefing(self.briefing["id"], "첫 승인자")
+        first = self.runtime.service.create_plan(self.briefing["id"])
+        data = self.runtime.default_input
+        second_briefing = self.runtime.service.create_briefing(
+            news=[], festivals=[], request={**data["request"], "region": "두 번째 지역"}, analogs=data["analogs"]
+        )
+        self.runtime.service.approve_briefing(second_briefing["id"], "둘째 승인자")
+        second = self.runtime.service.create_plan(second_briefing["id"])
+
+        self.window.refresh_state()
+        self.app.processEvents()
+        self.assertEqual(self.window.plan_list.count(), 2)
+        self.assertEqual(self.window.plan_list.item(0).data(Qt.UserRole), second["id"])
+        self.window.plan_list.setCurrentRow(1)
+        self.app.processEvents()
+        self.assertIn("첫 승인자", self.window.plan_text.toPlainText())
+        self.assertIn("4Sight 표준 축제기획서 v1.0", self.window.plan_text.toPlainText())
+        rendered = self.window.plan_text.toHtml()
+        source_html = self.window._render_plan_report_html(first)
+        self.assertGreaterEqual(rendered.count("<img"), 3)
+        for source in (
+            "https://commons.wikimedia.org/wiki/File:Andong_Mask_Dance_Festival_2006-01.jpg",
+            "https://commons.wikimedia.org/wiki/File:Jinju_namgang_lantern_festival_castle_Beacon_lantern.jpg",
+            "https://commons.wikimedia.org/wiki/File:Seoul_Lantern_Festival_2014.jpg",
+        ):
+            self.assertIn(source, source_html)
+        self.assertNotIn('width="500" height="208"', source_html)
+        self.assertNotIn('width="148" height="96"', source_html)
+        self.assertIn("ACTUAL FESTIVAL BENCHMARKS", self.window.plan_text.toPlainText())
+        self.assertIn("실제 축제 현장 사진", self.window.plan_text.toPlainText())
+        self.assertIn("현재 기획 대상 행사의 사진은 아닙니다", self.window.plan_text.toPlainText())
+        self.assertIn("4Sight 담당 범위", self.window.plan_text.toPlainText())
+        self.window.resize(1180, 720)
+        self.app.processEvents()
+        self.assertEqual(self.window.plan_text.horizontalScrollBar().maximum(), 0)
 
     def test_pipeline_represents_actual_briefing_state(self):
         self.window.refresh_state()
@@ -229,6 +270,11 @@ raise SystemExit(0 if not image.isNull() else 2)
             text=True,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_range_visual_keeps_outlying_actual_records_visible(self):
+        self.window.demand_visual.set_values(54, 64, 74, 80, actual_values=[55, 72, 500])
+        visible_max = self.window.demand_visual.viewRange()[0][1]
+        self.assertGreaterEqual(visible_max, 500)
 
     def test_conversation_drives_orchestrator_and_approval_gate(self):
         self.window.chat_input.setText("오늘 아침 브리핑 보여줘")

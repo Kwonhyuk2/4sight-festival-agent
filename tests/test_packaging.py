@@ -13,7 +13,7 @@ class PackagingPortabilityTest(unittest.TestCase):
     def test_python_package_exposes_native_desktop_entry_point(self):
         root = Path(__file__).resolve().parents[1]
         pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "0.4.0"', pyproject)
+        self.assertIn('version = "0.5.0"', pyproject)
         self.assertIn('foursight-desktop = "foursight.desktop:main"', pyproject)
         self.assertIn('"PySide6>=6.6,<6.9"', pyproject)
         self.assertIn('"QtAwesome==1.4.2"', pyproject)
@@ -45,9 +45,25 @@ class PackagingPortabilityTest(unittest.TestCase):
         self.assertIn("from foursight.desktop import main", launcher)
         self.assertIn("collect_data_files", spec)
         self.assertIn('collect_data_files("qtawesome")', spec)
+        self.assertIn('"resources/report/*.jpg"', spec)
         self.assertIn('"THIRD_PARTY_NOTICES.md"', spec)
-        for license_file in ("SIL-OFL-1.1.txt", "Apache-2.0.txt", "CC-BY-4.0.txt"):
+        for license_file in (
+            "SIL-OFL-1.1.txt",
+            "Apache-2.0.txt",
+            "CC-BY-4.0.txt",
+            "LGPL-3.0.txt",
+            "GPL-2.0.txt",
+            "GPL-3.0.txt",
+            "Python-2.0.txt",
+            "NumPy-LICENSE.txt",
+            "QtPy-LICENSE.txt",
+            "PyInstaller-COPYING.txt",
+            "CC-BY-3.0.txt",
+            "CC-BY-SA-3.0.txt",
+            "CC-BY-SA-2.0.txt",
+        ):
             self.assertIn(license_file, spec)
+        self.assertIn('str(ROOT / "LICENSE")', spec)
         self.assertIn("BUNDLE", spec)
         self.assertNotIn("web/index.html", spec)
 
@@ -58,6 +74,18 @@ class PackagingPortabilityTest(unittest.TestCase):
         project_version = pyproject.split('version = "', 1)[1].split('"', 1)[0]
         bundle_version = spec.split('"CFBundleShortVersionString": "', 1)[1].split('"', 1)[0]
         self.assertEqual(bundle_version, project_version)
+
+    def test_report_photo_assets_are_packaged_and_attributed(self):
+        root = Path(__file__).resolve().parents[1]
+        pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
+        notice = (root / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+        for filename in ("andong-mask-festival.jpg", "jinju-lantern-festival.jpg", "seoul-lantern-festival.jpg"):
+            self.assertTrue((root / "foursight" / "resources" / "report" / filename).is_file())
+        self.assertIn('"resources/report/*.jpg"', pyproject)
+        self.assertIn("Robert", notice)
+        self.assertIn("Asfreeas", notice)
+        self.assertIn("travel oriented", notice)
+        self.assertIn("CC BY-SA 3.0", notice)
 
 
 if __name__ == "__main__":
