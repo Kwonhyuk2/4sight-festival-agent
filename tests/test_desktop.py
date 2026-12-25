@@ -8,7 +8,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication
 
 from foursight.app import Runtime
-from foursight.desktop import FourSightDesktopWindow
+from foursight.desktop import FourSightDesktopWindow, ensure_demo_briefing
+from foursight.desktop_calendar import FestivalCalendarWidget
 
 
 class DesktopAppTest(unittest.TestCase):
@@ -37,14 +38,108 @@ class DesktopAppTest(unittest.TestCase):
         self.runtime.database.close()
         self.tempdir.cleanup()
 
-    def test_native_app_has_three_visual_workspaces(self):
+    def test_native_app_has_four_visual_workspaces_including_calendar(self):
         self.assertEqual(self.window.objectName(), "foursight-desktop-app")
-        self.assertEqual(self.window.navigation.count(), 3)
-        self.assertEqual(self.window.workspace.count(), 3)
+        self.assertEqual(self.window.navigation.count(), 4)
+        self.assertEqual(self.window.workspace.count(), 4)
         self.assertEqual(self.window.workspace.currentIndex(), 0)
         self.assertIsNotNone(self.window.findChild(object, "orchestrator-workspace"))
         self.assertIsNotNone(self.window.findChild(object, "briefing-workspace"))
+        self.assertIsNotNone(self.window.findChild(object, "calendar-workspace"))
         self.assertIsNotNone(self.window.findChild(object, "planning-workspace"))
+
+    def test_new_desktop_install_starts_with_one_offline_demo_briefing(self):
+        empty_runtime = Runtime(Path(self.tempdir.name) / "fresh-desktop.db")
+        try:
+            first = ensure_demo_briefing(empty_runtime)
+            second = ensure_demo_briefing(empty_runtime)
+            state = empty_runtime.controller.state()
+            self.assertEqual(first["id"], second["id"])
+            self.assertEqual(len(state["briefings"]), 1)
+            self.assertEqual(len(first["payload"]["festivals"]), 3)
+            self.assertEqual(first["payload"]["data_mode"], "demo")
+            self.assertIn("시연", first["title"])
+            self.assertIn("시연", first["summary"])
+            demo_window = FourSightDesktopWindow(empty_runtime)
+            self.app.processEvents()
+            try:
+                self.assertTrue(demo_window.data_mode_badge.isVisibleTo(demo_window))
+                self.assertIn("시연용", demo_window.data_mode_badge.text())
+            finally:
+                demo_window.close()
+            approved = empty_runtime.service.approve_briefing(first["id"], "테스트 승인자")
+            plan = empty_runtime.service.create_plan(approved["id"])
+            self.assertIn("시연용 데이터", plan["content"])
+        finally:
+            empty_runtime.database.close()
+
+    def test_calendar_groups_festivals_by_month_and_selection_shows_truthful_details(self):
+        rows = [
+            {
+                "name": "봄 문화축제",
+                "start_date": "2026-05-02",
+                "end_date": "2026-05-04",
+                "address": "서울광장",
+                "venue": "야외무대",
+                "organizer": "서울시",
+                "scale": "프로그램 12개",
+                "description": "가족 체험과 공연",
+            },
+            {
+                "name": "규모 미상 축제",
+                "start_date": "2026-05-20",
+                "end_date": "2026-05-20",
+                "address": "한강공원",
+            },
+            {
+                "name": "역전 일정 축제",
+                "start_date": "2026-05-25",
+                "end_date": "2026-05-10",
+                "address": "서울광장",
+            },
+        ]
+        replaced_cells = list(self.window.calendar_widget.day_cells)
+        self.window.calendar_widget.set_festivals(rows)
+        self.app.processEvents()
+        self.assertFalse(any(cell.isVisible() for cell in replaced_cells))
+        self.assertIsInstance(self.window.calendar_widget, FestivalCalendarWidget)
+        self.assertEqual(self.window.calendar_widget.month_label.text(), "2026년 5월")
+        self.assertEqual(len(self.window.calendar_widget.visible_festivals), 2)
+        self.assertEqual(len(self.window.calendar_widget.unscheduled_festivals), 1)
+        self.window.calendar_widget.resize(760, 650)
+        self.window.calendar_widget.show()
+        self.app.processEvents()
+        self.assertLess(
+            self.window.calendar_widget.controls_bar.geometry().bottom(),
+            self.window.calendar_widget.day_cells[0].geometry().top(),
+        )
+
+        self.window.calendar_widget.select_festival(rows[1])
+        self.app.processEvents()
+        self.assertEqual(self.window.calendar_detail_title.text(), "규모 미상 축제")
+        self.assertIn("한강공원", self.window.calendar_detail_location.text())
+        self.assertIn("정보 없음", self.window.calendar_detail_scale.text())
+        self.window.calendar_widget.select_festival(rows[2])
+        self.app.processEvents()
+        self.assertEqual(self.window.calendar_detail_title.text(), "역전 일정 축제")
+        self.assertIn("정보 없음", self.window.calendar_detail_period.text())
+        self.window._clear_state()
+        self.assertEqual(self.window.calendar_detail_title.text(), "축제를 선택해 주세요")
+        self.assertIn("정보 없음", self.window.calendar_detail_location.text())
+
+    def test_calendar_replaces_pre_show_cells_without_overlay(self):
+        calendar = FestivalCalendarWidget()
+        old_cells = list(calendar.day_cells)
+        calendar.set_festivals(
+            [{"name": "오월 축제", "start_date": "2026-05-01", "end_date": "2026-05-02"}]
+        )
+        calendar.resize(760, 650)
+        calendar.show()
+        self.app.processEvents()
+        try:
+            self.assertFalse(any(cell.isVisible() for cell in old_cells))
+        finally:
+            calendar.close()
 
     def test_briefing_state_populates_kpis_charts_and_evidence_tables(self):
         self.window.refresh_state()

@@ -36,10 +36,14 @@ class FestivalAgentService:
             "sessions": 4,
             "budget": 5_000_000,
         }
+        data_mode = "demo" if request.get("data_mode") == "demo" else "live"
         now = datetime.now(KST).isoformat(timespec="seconds")
-        title = f"4Sight 아침 브리핑 · {now[:10]}"
+        title_prefix = "[시연용] " if data_mode == "demo" else ""
+        title = f"{title_prefix}4Sight 아침 브리핑 · {now[:10]}"
         forecast = self.forecaster.predict(request, analogs)
         summary = (
+            ("시연용 데이터이며 실제 의사결정에 사용할 수 없습니다. " if data_mode == "demo" else "")
+            +
             f"뉴스 {len(news)}건과 유사 축제·행사 {len(festivals)}건을 검토했습니다. "
             + (f"프로그램 참여 범위는 {forecast['range'][0]}~{forecast['range'][1]}명입니다."
                if forecast["status"] == "estimated" else "프로그램별 실적 부족으로 수치 예측은 보류했습니다.")
@@ -51,6 +55,7 @@ class FestivalAgentService:
             "risk": {"label": "제약검증 Agent", "status": "checked", "checks": ["예산", "일정", "인력", "수용인원"]},
         }
         payload = {
+            "data_mode": data_mode,
             "news": news,
             "festivals": festivals,
             "request": request,
@@ -106,6 +111,11 @@ class FestivalAgentService:
         now = datetime.now(KST).isoformat(timespec="seconds")
         request = briefing["payload"].get("request", {})
         forecast = briefing["payload"].get("forecast", {})
+        demo_warning = (
+            "> **시연용 데이터 경고:** 이 기획서는 번들 시연 데이터로 생성되었으며 실제 의사결정·대외 제출에 사용할 수 없습니다.\n\n"
+            if briefing["payload"].get("data_mode") == "demo"
+            else ""
+        )
         demand_text = (
             f"{forecast['range'][0]}~{forecast['range'][1]}명(수용 한도 {forecast['capacity']}명)"
             if forecast.get("status") == "estimated"
@@ -113,7 +123,8 @@ class FestivalAgentService:
         )
         content = (
             "# 4Sight 지역 문화축제 기획서\n\n"
-            f"- 승인자: {briefing['approved_by']}\n"
+            + demo_warning
+            + f"- 승인자: {briefing['approved_by']}\n"
             f"- 승인 시각: {briefing['approved_at']}\n\n"
             f"- 대상 지역: {request.get('region', '미정')}\n"
             f"- 기획 주제: {request.get('theme', '지역 문화 체험')}\n\n"

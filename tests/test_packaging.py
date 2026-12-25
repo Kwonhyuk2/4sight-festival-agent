@@ -10,6 +10,39 @@ class PackagingPortabilityTest(unittest.TestCase):
         self.assertIn("__RUNTIME__", template)
         self.assertIn("__PYTHON__", template)
 
+    def test_python_package_exposes_native_desktop_entry_point(self):
+        root = Path(__file__).resolve().parents[1]
+        project = (root / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn('foursight-desktop = "foursight.desktop:main"', project)
+        self.assertIn('"PySide6>=6.6,<6.9"', project)
+
+    def test_ci_builds_installable_desktop_artifacts_on_three_operating_systems(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        for runner in ("ubuntu-24.04", "windows-2022", "macos-14"):
+            self.assertIn(runner, workflow)
+        self.assertIn("pyinstaller", workflow.lower())
+        self.assertIn("upload-artifact", workflow.lower())
+        self.assertIn("FOURSIGHT_DESKTOP_SMOKE_TEST", workflow)
+        self.assertIn("tar -C dist -czf dist/4Sight-Linux.tar.gz 4Sight", workflow)
+        self.assertIn("ditto -c -k --sequesterRsrc --keepParent", workflow)
+        self.assertIn("Compress-Archive", workflow)
+        self.assertIn("path: dist/4Sight-Linux.tar.gz", workflow)
+        self.assertIn("path: dist/4Sight-macOS.zip", workflow)
+        self.assertIn("path: dist/4Sight-Windows.zip", workflow)
+        self.assertNotIn("path: dist/4Sight\n", workflow)
+        self.assertNotIn("path: dist/4Sight.app\n", workflow)
+
+    def test_pyinstaller_spec_is_native_and_includes_package_data(self):
+        root = Path(__file__).resolve().parents[1]
+        spec = (root / "packaging" / "foursight-desktop.spec").read_text(encoding="utf-8")
+        launcher = (root / "packaging" / "desktop_entry.py").read_text(encoding="utf-8")
+        self.assertIn("packaging/desktop_entry.py", spec)
+        self.assertIn("from foursight.desktop import main", launcher)
+        self.assertIn("collect_data_files", spec)
+        self.assertIn("BUNDLE", spec)
+        self.assertNotIn("web/index.html", spec)
+
 
 if __name__ == "__main__":
     unittest.main()

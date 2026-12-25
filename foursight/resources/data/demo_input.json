@@ -10,21 +10,36 @@
   "festivals": [
     {
       "name": "서울빛초롱축제",
+      "start_date": "2026-05-01",
+      "end_date": "2026-05-10",
       "venue": "청계천 일대",
+      "address": "서울특별시 종로구 청계천로 일대",
+      "organizer": "서울관광재단",
+      "scale": "규모 정보 없음",
       "description": "도심 야간 빛 전시와 시민 관람형 행사",
       "source_url": "https://korean.visitkorea.or.kr/",
       "source_type": "reference"
     },
     {
       "name": "한강페스티벌",
+      "start_date": "2026-05-16",
+      "end_date": "2026-05-24",
       "venue": "한강공원 일대",
+      "address": "서울특별시 한강공원 일대",
+      "organizer": "서울특별시",
+      "scale": "규모 정보 없음",
       "description": "가족·시민 참여형 야외 문화 프로그램",
       "source_url": "https://festival.seoul.go.kr/",
       "source_type": "reference"
     },
     {
       "name": "지역 문화예술 체험주간",
+      "start_date": "2026-05-27",
+      "end_date": "2026-05-31",
       "venue": "지역 문화광장",
+      "address": "서울특별시 지역 문화광장",
+      "organizer": "4Sight 시연 데이터",
+      "scale": "시연용 4개 회차 · 회차당 20명",
       "description": "회차제 가족 공예·공연 체험 프로그램",
       "source_url": "internal://demo-reference",
       "source_type": "demo"

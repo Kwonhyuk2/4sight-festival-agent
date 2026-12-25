@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
   pull_request:
   workflow_dispatch:
 
@@ -14,17 +14,101 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-24.04, windows-2022, macos-14]
         python-version: ["3.9", "3.12"]
     runs-on: ${{ matrix.os }}
+    env:
+      QT_QPA_PLATFORM: offscreen
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install application and build tools
+        run: python -m pip install --upgrade . build
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
-      - name: Build package
+      - name: Build Python package
+        run: python -m build
+
+  desktop-bundle:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            artifact: 4Sight-Linux
+          - os: windows-2022
+            artifact: 4Sight-Windows
+          - os: macos-14
+            artifact: 4Sight-macOS
+    runs-on: ${{ matrix.os }}
+    env:
+      QT_QPA_PLATFORM: offscreen
+      FOURSIGHT_DESKTOP_SMOKE_TEST: "1"
+      FOURSIGHT_DATA_DIR: ${{ github.workspace }}/.smoke-data
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install desktop build tools
+        run: python -m pip install --upgrade . "pyinstaller>=6.10,<7"
+      - name: Build native desktop bundle
+        run: pyinstaller --noconfirm --clean packaging/foursight-desktop.spec
+      - name: Smoke test Linux bundle
+        if: runner.os == 'Linux'
+        run: ./dist/4Sight/4Sight
+      - name: Smoke test macOS bundle
+        if: runner.os == 'macOS'
+        run: ./dist/4Sight.app/Contents/MacOS/4Sight
+      - name: Smoke test Windows bundle
+        if: runner.os == 'Windows'
+        run: .\dist\4Sight\4Sight.exe
+
+      - name: Archive and verify Linux download
+        if: runner.os == 'Linux'
         run: |
-          python -m pip install --upgrade build
-          python -m build
+          tar -C dist -czf dist/4Sight-Linux.tar.gz 4Sight
+          mkdir -p "$RUNNER_TEMP/4sight-archive-smoke"
+          tar -xzf dist/4Sight-Linux.tar.gz -C "$RUNNER_TEMP/4sight-archive-smoke"
+          "$RUNNER_TEMP/4sight-archive-smoke/4Sight/4Sight"
+      - name: Archive and verify macOS download
+        if: runner.os == 'macOS'
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent dist/4Sight.app dist/4Sight-macOS.zip
+          mkdir -p "$RUNNER_TEMP/4sight-archive-smoke"
+          ditto -x -k dist/4Sight-macOS.zip "$RUNNER_TEMP/4sight-archive-smoke"
+          "$RUNNER_TEMP/4sight-archive-smoke/4Sight.app/Contents/MacOS/4Sight"
+      - name: Archive and verify Windows download
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist\4Sight -DestinationPath dist\4Sight-Windows.zip
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\4sight-archive-smoke" | Out-Null
+          Expand-Archive -Path dist\4Sight-Windows.zip -DestinationPath "$env:RUNNER_TEMP\4sight-archive-smoke"
+          & "$env:RUNNER_TEMP\4sight-archive-smoke\4Sight\4Sight.exe"
+
+      - name: Upload Linux archive
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/4Sight-Linux.tar.gz
+          if-no-files-found: error
+      - name: Upload macOS archive
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/4Sight-macOS.zip
+          if-no-files-found: error
+      - name: Upload Windows archive
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/4Sight-Windows.zip
+          if-no-files-found: error

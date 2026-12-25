@@ -1,9 +1,10 @@
+import os
 import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 from PySide6.QtCharts import QBarCategoryAxis, QBarSeries, QBarSet, QChart, QChartView, QPieSeries, QValueAxis
-from PySide6.QtCore import QObject, QMargins, QRunnable, Qt, QThreadPool, Signal, Slot
+from PySide6.QtCore import QObject, QMargins, QRunnable, Qt, QThreadPool, QTimer, Signal, Slot
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (
     QApplication,
@@ -29,6 +30,7 @@ from PySide6.QtWidgets import (
 )
 
 from .app import Runtime
+from .desktop_calendar import FestivalCalendarWidget, festival_date_range
 from .paths import get_data_dir
 
 GREEN = "#167A56"
@@ -144,7 +146,7 @@ class FourSightDesktopWindow(QMainWindow):
         side.addSpacing(30)
         self.navigation = QListWidget()
         self.navigation.setObjectName("navigation")
-        for label in ("◉  오케스트레이터", "▥  브리핑 대시보드", "✓  승인 기획서"):
+        for label in ("◉  오케스트레이터", "▥  브리핑 대시보드", "▦  축제 캘린더", "✓  승인 기획서"):
             self.navigation.addItem(QListWidgetItem(label))
         self.navigation.setCurrentRow(0)
         side.addWidget(self.navigation)
@@ -176,10 +178,19 @@ class FourSightDesktopWindow(QMainWindow):
         top.addWidget(self.refresh_button)
         top.addWidget(self.run_button)
         content_layout.addLayout(top)
+        self.data_mode_badge = QLabel("시연용 데이터 · 실제 의사결정 및 대외 제출에 사용하지 마세요")
+        self.data_mode_badge.setWordWrap(True)
+        self.data_mode_badge.setStyleSheet(
+            "background:#FFF1D6;color:#8A4D00;border:1px solid #E7B85C;"
+            "padding:9px 13px;border-radius:8px;font-weight:800;"
+        )
+        self.data_mode_badge.hide()
+        content_layout.addWidget(self.data_mode_badge)
 
         self.workspace = QStackedWidget()
         self.workspace.addWidget(self._build_orchestrator_workspace())
         self.workspace.addWidget(self._build_briefing_workspace())
+        self.workspace.addWidget(self._build_calendar_workspace())
         self.workspace.addWidget(self._build_planning_workspace())
         content_layout.addWidget(self.workspace, 1)
         shell.addWidget(content, 1)
@@ -187,7 +198,12 @@ class FourSightDesktopWindow(QMainWindow):
 
     def _navigate(self, index: int):
         self.workspace.setCurrentIndex(index)
-        titles = ("대화로 시작하는 지역 축제 기획", "오늘의 축제 인텔리전스", "승인된 근거로 만드는 기획서")
+        titles = (
+            "대화로 시작하는 지역 축제 기획",
+            "오늘의 축제 인텔리전스",
+            "월별 지역 축제 캘린더",
+            "승인된 근거로 만드는 기획서",
+        )
         self.page_title.setText(titles[max(0, index)])
 
     def _card(self, layout=None, name: str = ""):
@@ -355,6 +371,98 @@ class FourSightDesktopWindow(QMainWindow):
         layout.addLayout(tables, 5)
         return page
 
+    def _build_calendar_workspace(self):
+        page = QWidget()
+        page.setObjectName("calendar-workspace")
+        layout = QHBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(13)
+
+        calendar_card = self._card()
+        calendar_layout = QVBoxLayout(calendar_card)
+        calendar_layout.setContentsMargins(18, 16, 18, 16)
+        heading = QLabel("축제 일정 한눈에 보기")
+        heading.setProperty("class", "section-title")
+        helper = QLabel("월별 축제를 선택하면 위치·규모·기간과 주요 일정을 확인할 수 있습니다.")
+        helper.setProperty("class", "muted")
+        calendar_layout.addWidget(heading)
+        calendar_layout.addWidget(helper)
+        self.calendar_widget = FestivalCalendarWidget()
+        self.calendar_widget.festival_selected.connect(self._show_calendar_detail)
+        calendar_layout.addWidget(self.calendar_widget, 1)
+        layout.addWidget(calendar_card, 7)
+
+        detail_card = self._card()
+        detail_layout = QVBoxLayout(detail_card)
+        detail_layout.setContentsMargins(20, 20, 20, 20)
+        eyebrow = QLabel("SELECTED FESTIVAL")
+        eyebrow.setProperty("class", "eyebrow")
+        detail_layout.addWidget(eyebrow)
+        self.calendar_detail_title = QLabel("축제를 선택해 주세요")
+        self.calendar_detail_title.setWordWrap(True)
+        self.calendar_detail_title.setStyleSheet(f"font-size:22px;font-weight:800;color:{INK};")
+        detail_layout.addWidget(self.calendar_detail_title)
+        detail_layout.addSpacing(8)
+        self.calendar_detail_period = self._detail_line("기간", "정보 없음")
+        self.calendar_detail_location = self._detail_line("위치·장소", "정보 없음")
+        self.calendar_detail_scale = self._detail_line("행사 규모", "정보 없음")
+        self.calendar_detail_organizer = self._detail_line("주최기관", "정보 없음")
+        for widget in (
+            self.calendar_detail_period,
+            self.calendar_detail_location,
+            self.calendar_detail_scale,
+            self.calendar_detail_organizer,
+        ):
+            detail_layout.addWidget(widget)
+        description_label = QLabel("주요 일정·내용")
+        description_label.setStyleSheet(f"color:{MUTED};font-size:10px;font-weight:800;")
+        detail_layout.addWidget(description_label)
+        self.calendar_detail_description = QLabel("정보 없음")
+        self.calendar_detail_description.setWordWrap(True)
+        self.calendar_detail_description.setStyleSheet(
+            f"background:#F4F8F6;color:{INK};padding:12px;border-radius:8px;font-size:12px;"
+        )
+        detail_layout.addWidget(self.calendar_detail_description)
+        detail_layout.addStretch()
+        layout.addWidget(detail_card, 3)
+        return page
+
+    def _detail_line(self, title: str, value: str):
+        label = QLabel(f"{title}\n{value}")
+        label.setWordWrap(True)
+        label.setStyleSheet(
+            f"background:{GREEN_SOFT};color:{GREEN_DARK};padding:10px 12px;border-radius:8px;font-size:12px;"
+        )
+        label.setProperty("detail-title", title)
+        return label
+
+    def _show_calendar_detail(self, festival):
+        self.calendar_detail_title.setText(festival.get("name") or "이름 없는 축제")
+        date_range = festival_date_range(festival)
+        period = (
+            f"{date_range[0].isoformat()} ~ {date_range[1].isoformat()}"
+            if date_range
+            else "정보 없음"
+        )
+        venue_parts = [festival.get("address", ""), festival.get("venue", "")]
+        location = " · ".join(part for part in venue_parts if part) or "정보 없음"
+        scale = festival.get("scale") or festival.get("scale_description") or "정보 없음"
+        organizer = festival.get("organizer") or "정보 없음"
+        description = festival.get("description") or festival.get("schedule") or "정보 없음"
+        self.calendar_detail_period.setText(f"기간\n{period}")
+        self.calendar_detail_location.setText(f"위치·장소\n{location}")
+        self.calendar_detail_scale.setText(f"행사 규모\n{scale}")
+        self.calendar_detail_organizer.setText(f"주최기관\n{organizer}")
+        self.calendar_detail_description.setText(description)
+
+    def _reset_calendar_detail(self):
+        self.calendar_detail_title.setText("축제를 선택해 주세요")
+        self.calendar_detail_period.setText("기간\n정보 없음")
+        self.calendar_detail_location.setText("위치·장소\n정보 없음")
+        self.calendar_detail_scale.setText("행사 규모\n정보 없음")
+        self.calendar_detail_organizer.setText("주최기관\n정보 없음")
+        self.calendar_detail_description.setText("정보 없음")
+
     def _build_planning_workspace(self):
         page = QWidget()
         page.setObjectName("planning-workspace")
@@ -490,6 +598,8 @@ class FourSightDesktopWindow(QMainWindow):
             return
         briefing = self.current_briefing
         payload = briefing.get("payload", {})
+        is_demo = payload.get("data_mode") == "demo"
+        self.data_mode_badge.setVisible(is_demo)
         news = payload.get("news", [])
         festivals = payload.get("festivals", [])
         forecast = payload.get("forecast", {})
@@ -515,16 +625,24 @@ class FourSightDesktopWindow(QMainWindow):
             self.evidence_series.append("프로그램 실적", len(analogs))
         self._populate_news(news)
         self._populate_festivals(festivals)
+        self.calendar_widget.set_festivals(festivals)
+        if festivals:
+            self._show_calendar_detail(festivals[0])
+        else:
+            self._reset_calendar_detail()
         approved = briefing.get("status") == "approved"
         self.approve_button.setEnabled(not approved)
         self.create_plan_button.setEnabled(approved)
         if approved:
             approval = f"승인 완료 · {briefing.get('approved_by', '')} · {briefing.get('approved_at', '')}"
+            if is_demo:
+                approval = "시연용 데이터 · " + approval
             self.approval_status.setText(approval)
             self.plan_gate_status.setText(approval)
         else:
-            self.approval_status.setText("검토 대기 · 담당자 승인이 필요합니다")
-            self.plan_gate_status.setText("브리핑 검토 대기 · 승인 전에는 기획서를 생성할 수 없습니다")
+            prefix = "시연용 데이터 · " if is_demo else ""
+            self.approval_status.setText(prefix + "검토 대기 · 담당자 승인이 필요합니다")
+            self.plan_gate_status.setText(prefix + "브리핑 검토 대기 · 승인 전에는 기획서를 생성할 수 없습니다")
         if plans:
             self.plan_text.setMarkdown(plans[0].get("content", ""))
 
@@ -533,6 +651,9 @@ class FourSightDesktopWindow(QMainWindow):
             card.value_label.setText("–")
         self.approve_button.setEnabled(False)
         self.create_plan_button.setEnabled(False)
+        self.calendar_widget.set_festivals([])
+        self._reset_calendar_detail()
+        self.data_mode_badge.hide()
 
     def _populate_news(self, rows):
         self.news_table.setRowCount(len(rows))
@@ -558,7 +679,7 @@ class FourSightDesktopWindow(QMainWindow):
             return
         plan = self.runtime.service.create_plan(self.current_briefing["id"])
         self.plan_text.setMarkdown(plan.get("content", ""))
-        self.navigation.setCurrentRow(2)
+        self.navigation.setCurrentRow(3)
         self.refresh_state()
 
     def run_morning_async(self):
@@ -581,13 +702,33 @@ class FourSightDesktopWindow(QMainWindow):
         self._append_message("agent", f"브리핑 실행 중 오류가 발생했습니다: {message}")
 
 
+def ensure_demo_briefing(runtime: Runtime):
+    """Seed one offline briefing so a fresh installed app is immediately usable."""
+    existing = runtime.service.latest_briefing()
+    if existing:
+        return existing
+    data = runtime.default_input
+    demo_request = dict(data["request"])
+    demo_request["data_mode"] = "demo"
+    demo_request["data_notice"] = "번들 시연 데이터 · 실제 의사결정 사용 금지"
+    return runtime.service.create_briefing(
+        news=[],
+        festivals=data["festivals"],
+        request=demo_request,
+        analogs=data["analogs"],
+    )
+
+
 def main():
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName("4Sight")
     app.setOrganizationName("4Sight Project")
     runtime = Runtime(get_data_dir() / "data" / "foursight.db")
+    ensure_demo_briefing(runtime)
     window = FourSightDesktopWindow(runtime)
     window.show()
+    if os.environ.get("FOURSIGHT_DESKTOP_SMOKE_TEST") == "1":
+        QTimer.singleShot(500, app.quit)
     exit_code = app.exec()
     runtime.database.close()
     raise SystemExit(exit_code)

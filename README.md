@@ -16,14 +16,31 @@
 
 승인 대상 브리핑 번호가 명시되지 않으면 승인하지 않으며, 담당자 승인 전에는 기획서를 만들 수 없습니다.
 
-## 다른 PC에서 실행
+## 네이티브 데스크톱 앱
 
-Python 3.9 이상을 지원하며 macOS, Windows, Linux에서 같은 앱을 실행할 수 있습니다.
+4Sight v0.2는 HTML을 감싼 화면이 아니라 **PySide6 네이티브 데스크톱 앱**입니다. 첫 화면은 대화형 오케스트레이터이고, 브리핑 KPI·차트·Agent 흐름·공공행사 근거와 월별 축제 캘린더를 제공합니다. 캘린더의 축제를 누르면 기간, 위치·장소, 주최기관, 행사 규모와 주요 일정이 표시됩니다. 원천 데이터에 규모가 없으면 값을 추정하지 않고 `정보 없음`으로 표시합니다.
 
-### 방법 1 · Python 앱 설치
+GitHub Actions는 macOS `.app`, Windows `.exe` 폴더, Linux 실행 번들을 운영체제별로 직접 빌드합니다. 한 운영체제에서 다른 운영체제용 파일을 교차 빌드하지 않습니다.
+
+### 소스에서 네이티브 앱 실행
+
+Python 3.9 이상에서 macOS, Windows, Linux를 지원합니다.
 
 ```bash
-git clone <PUBLIC_REPOSITORY_URL>
+git clone https://github.com/Kwonhyuk2/4sight-festival-agent.git
+cd 4sight-festival-agent
+python -m pip install .
+foursight-desktop
+```
+
+최초 실행 시 네트워크 없이도 UI와 캘린더를 확인할 수 있도록 명확히 구분된 시연용 브리핑 1건을 생성합니다. 실제 뉴스와 공공데이터는 앱의 `지금 브리핑 실행` 버튼으로 갱신합니다.
+
+## 웹/API 방식으로 다른 PC에서 실행
+
+### 방법 1 · Python 웹 앱 설치
+
+```bash
+git clone https://github.com/Kwonhyuk2/4sight-festival-agent.git
 cd 4sight-festival-agent
 python -m pip install .
 foursight --open --seed --schedule
@@ -75,6 +92,8 @@ SQLite 데이터베이스는 위 경로의 `data/foursight.db`에 생성됩니�
 6. **승인 게이트** — 승인자·승인 시각·브리핑 번호 저장, 승인 전 기획서 생성 차단
 7. **기획 Agent** — 승인된 브리핑만 대안 A/B와 근거 출처가 포함된 기획서로 변환
 8. **아침 브리핑** — 앱 내장 스케줄러 또는 macOS LaunchAgent로 매일 실행
+9. **월별 축제 캘린더** — 월 이동, 날짜별 축제 표시, 클릭 상세정보와 일정 미분류 표시
+10. **네이티브 시각화** — 수요예측 막대그래프, 근거 구성 원형그래프, KPI 카드와 Agent 실행 흐름
 
 ## 데이터 원칙
 
@@ -112,17 +131,20 @@ scripts/deploy_runtime.sh
 
 ```bash
 python -m unittest discover -s tests -v
-python -m pip install build
+python -m pip install build "pyinstaller>=6.10,<7"
 python -m build
+pyinstaller --noconfirm --clean packaging/foursight-desktop.spec
 ```
 
-GitHub Actions가 Windows, macOS, Linux와 Python 3.9·3.12 조합에서 테스트와 패키지 빌드를 검증합니다.
+GitHub Actions가 고정된 Windows 2022, macOS 14, Ubuntu 24.04 환경과 Python 3.9·3.12 조합에서 테스트하고, Python 3.12로 각 운영체제의 설치형 실행 번들을 생성·실행 검증합니다.
 
 ## 프로젝트 구조
 
 ```text
 foursight/
   app.py           HTTP API와 앱 Controller
+  desktop.py       PySide6 네이티브 앱과 시각화
+  desktop_calendar.py 월별 축제 캘린더와 날짜 처리
   orchestrator.py  대화 라우팅과 승인 명시성
   collectors.py    뉴스 RSS와 공공 축제 데이터
   forecast.py      설명 가능한 수요예측
