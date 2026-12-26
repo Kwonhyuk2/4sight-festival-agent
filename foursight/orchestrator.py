@@ -1,6 +1,7 @@
 import re
 from typing import Any, Dict
 
+from .personas import analyze_briefing_by_persona
 from .service import FestivalAgentService
 
 
@@ -18,7 +19,12 @@ class ConversationOrchestrator:
             briefing = self.service.latest_briefing()
             if not briefing:
                 return {"action": "empty", "message": "아직 생성된 브리핑이 없습니다.", "data": None}
-            return {"action": "show_briefing", "message": briefing["summary"], "data": briefing}
+            return {
+                "action": "show_briefing",
+                "message": briefing["summary"],
+                "data": briefing,
+                "personas": analyze_briefing_by_persona(briefing),
+            }
 
         if "승인" in text:
             if not briefing_match:

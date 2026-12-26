@@ -25,6 +25,24 @@ class OrchestratorTest(unittest.TestCase):
         self.assertEqual(response["action"], "show_briefing")
         self.assertEqual(response["data"]["id"], self.briefing["id"])
 
+    def test_briefing_analysis_returns_four_grounded_persona_answers(self):
+        response = self.orchestrator.handle("오늘 아침 브리핑 보여줘")
+
+        personas = response["personas"]
+        self.assertEqual([item["id"] for item in personas], ["achiever", "optimizer", "creator", "guardian"])
+        self.assertEqual(
+            [item["title"] for item in personas],
+            ["성과 추구형", "실속 중심형", "경험 창출형", "안정 운영형"],
+        )
+        self.assertEqual([item["english"] for item in personas], ["Achiever", "Optimizer", "Creator", "Guardian"])
+        for item in personas:
+            self.assertEqual(item["briefing_id"], self.briefing["id"])
+            self.assertTrue(item["focus"])
+            self.assertTrue(item["answer"])
+        self.assertIn("수치 예측은 보류", personas[0]["answer"])
+        self.assertIn("500만원", personas[1]["answer"])
+        self.assertIn("승인", personas[3]["answer"])
+
     def test_chat_approval_requires_explicit_briefing_id(self):
         response = self.orchestrator.handle("승인해줘")
 

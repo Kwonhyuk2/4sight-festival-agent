@@ -8,7 +8,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QTextBrowser, QWidget
 
 from foursight.app import Runtime
 from foursight.desktop import APP_STYLE, FourSightDesktopWindow, ensure_demo_briefing
@@ -88,6 +88,28 @@ class DesktopAppTest(unittest.TestCase):
         run_position = run_panel.mapTo(page, QPoint(0, 0))
         self.assertLess(chat_position.y(), run_position.y())
         self.assertGreaterEqual(chat.width(), int(page.width() * 0.9))
+
+    def test_sidebar_bottom_exposes_html_team_role_map(self):
+        self.window.resize(1180, 720)
+        self.window.show()
+        self.app.processEvents()
+        summary = self.window.findChild(QTextBrowser, "team-role-summary")
+        version = self.window.findChild(QWidget, "sidebar-version")
+        self.assertIsNotNone(summary)
+        self.assertIsNotNone(version)
+        text = summary.toPlainText()
+        self.assertIn("고아름", text)
+        self.assertIn("UI · 기능", text)
+        self.assertIn("권혁", text)
+        self.assertIn("전체 설계 · 개발", text)
+        self.assertIn("황길종", text)
+        self.assertIn("테스트 · 검증 · 템플릿 개발", text)
+        self.assertIn("전체 역할도 보기", text)
+        self.assertLess(self.window.navigation.geometry().bottom(), summary.geometry().top())
+        last_item_rect = self.window.navigation.visualItemRect(self.window.navigation.item(4))
+        self.assertLess(last_item_rect.bottom(), self.window.navigation.viewport().height())
+        self.assertLess(summary.geometry().bottom(), version.geometry().top())
+        self.assertTrue(self.window.team_role_map_path.exists())
 
     def test_calendar_selection_shows_only_related_clickable_articles(self):
         self.window.refresh_state()
@@ -340,6 +362,28 @@ raise SystemExit(0 if not image.isNull() else 2)
         self.app.processEvents()
         self.assertTrue(self.window.create_plan_button.isEnabled())
         self.assertIn("승인", self.window.approval_status.text())
+
+    def test_briefing_answer_renders_four_persona_cards_in_two_by_two_grid(self):
+        self.window.resize(1180, 720)
+        self.window.show()
+        self.app.processEvents()
+        self.window.chat_input.setText("오늘 아침 브리핑 보여줘")
+        self.window.submit_chat()
+        self.app.processEvents()
+
+        grid = self.window.findChild(QWidget, "persona-analysis-grid")
+        self.assertIsNotNone(grid)
+        cards = [
+            self.window.findChild(QWidget, f"persona-{persona_id}")
+            for persona_id in ("achiever", "optimizer", "creator", "guardian")
+        ]
+        self.assertFalse(any(card is None for card in cards))
+        cards = [card for card in cards if card is not None]
+        self.assertLess(cards[0].geometry().x(), cards[1].geometry().x())
+        self.assertLess(cards[0].geometry().y(), cards[2].geometry().y())
+        combined = " ".join(label.text() for card in cards for label in card.findChildren(QLabel))
+        for label in ("성과 추구형", "실속 중심형", "경험 창출형", "안정 운영형"):
+            self.assertIn(label, combined)
 
 
 if __name__ == "__main__":

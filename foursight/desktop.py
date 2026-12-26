@@ -7,8 +7,8 @@ from typing import Any, Dict, Optional
 import qtawesome as qta
 import pyqtgraph as pg
 from PySide6.QtCharts import QBarCategoryAxis, QBarSeries, QBarSet, QChart, QChartView, QValueAxis
-from PySide6.QtCore import QObject, QMargins, QPointF, QRunnable, QRectF, Qt, QThreadPool, QTimer, Signal, Slot
-from PySide6.QtGui import QColor, QFont, QPainter, QPen, QTextDocument
+from PySide6.QtCore import QObject, QMargins, QPointF, QRunnable, QRectF, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QPainter, QPen, QTextDocument
 from PySide6.QtWidgets import (
     QApplication,
     QAbstractItemView,
@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 from .app import Runtime
 from .desktop_calendar import FestivalCalendarWidget, festival_date_range
 from .forecast import usable_program_analogs
-from .paths import get_data_dir
+from .paths import get_data_dir, team_role_map_path
 from .report_assets import REPORT_IMAGES, report_asset_path
 
 GREEN = "#B44932"
@@ -325,9 +325,37 @@ class FourSightDesktopWindow(QMainWindow):
             item = QListWidgetItem(qta.icon(icon_name, color="#E8CEC5", color_active="#FFFFFF"), label)
             self.navigation.addItem(item)
         self.navigation.setCurrentRow(0)
+        self.navigation.setFixedHeight(315)
+        self.navigation.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         side.addWidget(self.navigation)
+        side.addSpacing(8)
+        self.team_role_map_path = team_role_map_path()
+        self.team_role_summary = QTextBrowser()
+        self.team_role_summary.setObjectName("team-role-summary")
+        self.team_role_summary.setFixedHeight(126)
+        self.team_role_summary.setOpenLinks(False)
+        self.team_role_summary.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.team_role_summary.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.team_role_summary.setStyleSheet(
+            "QTextBrowser{background:#321712;color:#F7E6E0;border:1px solid #6F352A;"
+            "border-radius:11px;padding:7px;}"
+        )
+        self.team_role_summary.setHtml(
+            "<div style='color:#E7B7A8;font-size:9px;font-weight:800;letter-spacing:1px;'>TEAM ROLE MAP</div>"
+            "<table width='100%' cellspacing='0' cellpadding='3' style='color:#F7E6E0;font-size:10px;'>"
+            "<tr><td width='38'><b>고아름</b></td><td>UI · 기능</td></tr>"
+            "<tr><td><b>권혁</b></td><td>전체 설계 · 개발</td></tr>"
+            "<tr><td><b>황길종</b></td><td>테스트 · 검증 · 템플릿 개발</td></tr>"
+            "</table>"
+            "<div style='margin-top:5px;padding-top:5px;border-top:1px solid #6F352A;'>"
+            "<a href='team-role://open' style='color:#F2B09E;text-decoration:none;font-weight:800;'>"
+            "전체 역할도 보기 ↗</a></div>"
+        )
+        self.team_role_summary.anchorClicked.connect(self._open_team_role_map)
+        side.addWidget(self.team_role_summary)
         side.addStretch()
         version = QLabel("Native desktop · v0.5")
+        version.setObjectName("sidebar-version")
         version.setStyleSheet("color:#C99888;font-size:10px;")
         side.addWidget(version)
         shell.addWidget(sidebar)
@@ -369,6 +397,10 @@ class FourSightDesktopWindow(QMainWindow):
         content_layout.addWidget(self.workspace, 1)
         shell.addWidget(content, 1)
         self.navigation.currentRowChanged.connect(self._navigate)
+
+    def _open_team_role_map(self, _url=None):
+        if self.team_role_map_path.exists():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.team_role_map_path)))
 
     def _navigate(self, index: int):
         self.workspace.setCurrentIndex(index)
@@ -999,6 +1031,46 @@ class FourSightDesktopWindow(QMainWindow):
         self.chat_messages.addLayout(row)
         return label
 
+    def _append_persona_answers(self, personas):
+        panel = QWidget()
+        panel.setObjectName("persona-analysis-grid")
+        grid = QGridLayout(panel)
+        grid.setContentsMargins(0, 3, 0, 3)
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(10)
+        for index, persona in enumerate(personas):
+            card = QFrame()
+            card.setObjectName(f"persona-{persona['id']}")
+            card.setStyleSheet(
+                "QFrame{background:#FFFDFC;border:1px solid #E7D2CA;border-radius:12px;}"
+                "QLabel{border:none;background:transparent;}"
+            )
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(13, 12, 13, 13)
+            card_layout.setSpacing(5)
+            header = QHBoxLayout()
+            icon = QLabel()
+            icon.setPixmap(qta.icon(persona["icon"], color="white").pixmap(19, 19))
+            icon.setFixedSize(34, 34)
+            icon.setAlignment(Qt.AlignCenter)
+            icon.setStyleSheet(f"background:{persona['accent']};border-radius:9px;")
+            title = QLabel(f"{persona['title']} · {persona['english']}")
+            title.setStyleSheet(f"font-size:13px;font-weight:800;color:{INK};")
+            header.addWidget(icon)
+            header.addWidget(title, 1)
+            card_layout.addLayout(header)
+            focus = QLabel(persona["focus"])
+            focus.setWordWrap(True)
+            focus.setStyleSheet(f"font-size:10px;font-weight:700;color:{persona['accent']};")
+            card_layout.addWidget(focus)
+            answer = QLabel(persona["answer"])
+            answer.setWordWrap(True)
+            answer.setStyleSheet(f"font-size:11px;line-height:1.45;color:{MUTED};")
+            card_layout.addWidget(answer)
+            grid.addWidget(card, index // 2, index % 2)
+        self.chat_messages.addWidget(panel)
+        return panel
+
     def submit_chat(self):
         message = self.chat_input.text().strip()
         if not message:
@@ -1008,6 +1080,8 @@ class FourSightDesktopWindow(QMainWindow):
         try:
             response = self.runtime.controller.chat({"message": message})
             self._append_message("agent", response.get("message", "요청을 처리했습니다."))
+            if response.get("personas"):
+                self._append_persona_answers(response["personas"])
         except Exception as error:
             self._append_message("agent", f"요청을 처리하지 못했습니다: {error}")
         self.refresh_state()

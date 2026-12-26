@@ -41,3 +41,7 @@ def default_input_path() -> Path:
     if packaged.exists():
         return packaged
     return package_root().parent / "data" / "demo_input.json"
+
+
+def team_role_map_path() -> Path:
+    return package_root().parent / "presentations" / "4Sight_팀_역할분담도.html"

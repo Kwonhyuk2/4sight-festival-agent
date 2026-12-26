@@ -46,6 +46,7 @@ class PackagingPortabilityTest(unittest.TestCase):
         self.assertIn("collect_data_files", spec)
         self.assertIn('collect_data_files("qtawesome")', spec)
         self.assertIn('"resources/report/*.jpg"', spec)
+        self.assertIn('"presentations/4Sight_팀_역할분담도.html"', spec)
         self.assertIn('"THIRD_PARTY_NOTICES.md"', spec)
         for license_file in (
             "SIL-OFL-1.1.txt",
@@ -66,6 +67,38 @@ class PackagingPortabilityTest(unittest.TestCase):
         self.assertIn('str(ROOT / "LICENSE")', spec)
         self.assertIn("BUNDLE", spec)
         self.assertNotIn("web/index.html", spec)
+
+    def test_team_role_map_has_process_swimlanes_without_personal_emphasis(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / "presentations" / "4Sight_팀_역할분담도.html").read_text(encoding="utf-8")
+        self.assertIn('class="process-map"', html)
+        self.assertEqual(html.count('class="process-stage"'), 5)
+        self.assertEqual(html.count('class="process-lane"'), 3)
+        self.assertIn("검증 실패", html)
+        self.assertIn("재작업", html)
+        self.assertNotIn('class="person lead"', html)
+        self.assertNotIn(".person.lead", html)
+        self.assertNotIn(">LEAD<", html)
+        self.assertIn("grid-template-columns: repeat(3, 1fr)", html)
+
+    def test_team_role_map_shows_the_decision_support_flow(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / "presentations" / "4Sight_팀_역할분담도.html").read_text(encoding="utf-8")
+        self.assertIn('class="decision-flow"', html)
+        self.assertEqual(html.count('class="decision-step'), 6)
+        for stage in (
+            "브리핑 요청 인식",
+            "브리핑 데이터 조회",
+            "근거 탐색 및 분석",
+            "제약·누락 정보 검증",
+            "4개 관점 의사결정 지원",
+            "담당자 최종 승인",
+        ):
+            self.assertIn(stage, html)
+        self.assertEqual(html.count('class="decision-step persona-step"'), 1)
+        self.assertIn("고정된 4개 관점으로 동시에 분석", html)
+        self.assertNotIn("가중치", html)
+        self.assertNotIn("성향 설정", html)
 
     def test_macos_bundle_version_matches_project_version(self):
         root = Path(__file__).resolve().parents[1]
