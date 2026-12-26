@@ -8,6 +8,7 @@ ROOT = Path(SPECPATH).parent
 PACKAGE_DATA = collect_data_files("foursight", includes=["resources/data/*.json", "resources/report/*.jpg"])
 PACKAGE_DATA += collect_data_files("qtawesome")
 PACKAGE_DATA += [(str(ROOT / "presentations/4Sight_팀_역할분담도.html"), "presentations")]
+PACKAGE_DATA += [(str(ROOT / "presentations/4Sight_팀_역할분담도.pdf"), "presentations")]
 PACKAGE_DATA += [(str(ROOT / "THIRD_PARTY_NOTICES.md"), ".")]
 PACKAGE_DATA += [(str(ROOT / "LICENSE"), "licenses/4Sight")]
 for license_name in (

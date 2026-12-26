@@ -503,6 +503,8 @@
       body { background: white; }
       .page { width: 100%; margin: 0; box-shadow: none; border: 0; }
       .person, .panel, .matrix-wrap { break-inside: avoid; }
+      .section-head { break-after: avoid-page; }
+      .section-head + * { break-before: avoid-page; }
     }
   </style>
 </head>

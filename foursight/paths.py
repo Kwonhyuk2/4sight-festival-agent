@@ -45,3 +45,7 @@ def default_input_path() -> Path:
 
 def team_role_map_path() -> Path:
     return package_root().parent / "presentations" / "4Sight_팀_역할분담도.html"
+
+
+def team_role_map_pdf_path() -> Path:
+    return package_root().parent / "presentations" / "4Sight_팀_역할분담도.pdf"

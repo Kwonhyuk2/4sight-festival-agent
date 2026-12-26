@@ -100,6 +100,15 @@ class PackagingPortabilityTest(unittest.TestCase):
         self.assertNotIn("가중치", html)
         self.assertNotIn("성향 설정", html)
 
+    def test_team_role_map_pdf_is_packaged_for_download(self):
+        root = Path(__file__).resolve().parents[1]
+        pdf = root / "presentations" / "4Sight_팀_역할분담도.pdf"
+        self.assertTrue(pdf.exists())
+        self.assertGreater(pdf.stat().st_size, 20_000)
+        self.assertEqual(pdf.read_bytes()[:5], b"%PDF-")
+        spec = (root / "packaging" / "foursight-desktop.spec").read_text(encoding="utf-8")
+        self.assertIn('presentations/4Sight_팀_역할분담도.pdf', spec)
+
     def test_macos_bundle_version_matches_project_version(self):
         root = Path(__file__).resolve().parents[1]
         pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")

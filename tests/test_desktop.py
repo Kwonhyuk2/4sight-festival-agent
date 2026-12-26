@@ -4,10 +4,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QPoint, Qt, QUrl
 from PySide6.QtWidgets import QApplication, QLabel, QTextBrowser, QWidget
 
 from foursight.app import Runtime
@@ -105,11 +106,19 @@ class DesktopAppTest(unittest.TestCase):
         self.assertIn("황길종", text)
         self.assertIn("테스트 · 검증 · 템플릿 개발", text)
         self.assertIn("전체 역할도 보기", text)
+        self.assertIn("PDF 다운로드", text)
         self.assertLess(self.window.navigation.geometry().bottom(), summary.geometry().top())
         last_item_rect = self.window.navigation.visualItemRect(self.window.navigation.item(4))
         self.assertLess(last_item_rect.bottom(), self.window.navigation.viewport().height())
         self.assertLess(summary.geometry().bottom(), version.geometry().top())
         self.assertTrue(self.window.team_role_map_path.exists())
+        self.assertTrue(self.window.team_role_map_pdf_path.exists())
+
+        with patch("foursight.desktop.QDesktopServices.openUrl") as open_url:
+            self.window._open_team_role_map(QUrl("team-role://pdf"))
+            open_url.assert_called_once()
+            opened = open_url.call_args.args[0].toLocalFile()
+            self.assertEqual(Path(opened), self.window.team_role_map_pdf_path)
 
     def test_calendar_selection_shows_only_related_clickable_articles(self):
         self.window.refresh_state()

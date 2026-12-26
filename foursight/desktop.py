@@ -35,7 +35,7 @@ from PySide6.QtWidgets import (
 from .app import Runtime
 from .desktop_calendar import FestivalCalendarWidget, festival_date_range
 from .forecast import usable_program_analogs
-from .paths import get_data_dir, team_role_map_path
+from .paths import get_data_dir, team_role_map_path, team_role_map_pdf_path
 from .report_assets import REPORT_IMAGES, report_asset_path
 
 GREEN = "#B44932"
@@ -330,6 +330,7 @@ class FourSightDesktopWindow(QMainWindow):
         side.addWidget(self.navigation)
         side.addSpacing(8)
         self.team_role_map_path = team_role_map_path()
+        self.team_role_map_pdf_path = team_role_map_pdf_path()
         self.team_role_summary = QTextBrowser()
         self.team_role_summary.setObjectName("team-role-summary")
         self.team_role_summary.setFixedHeight(126)
@@ -349,7 +350,10 @@ class FourSightDesktopWindow(QMainWindow):
             "</table>"
             "<div style='margin-top:5px;padding-top:5px;border-top:1px solid #6F352A;'>"
             "<a href='team-role://open' style='color:#F2B09E;text-decoration:none;font-weight:800;'>"
-            "전체 역할도 보기 ↗</a></div>"
+            "전체 역할도 보기 ↗</a>"
+            "<span style='color:#8F584B;'> · </span>"
+            "<a href='team-role://pdf' style='color:#F2B09E;text-decoration:none;font-weight:800;'>"
+            "PDF 다운로드 ↓</a></div>"
         )
         self.team_role_summary.anchorClicked.connect(self._open_team_role_map)
         side.addWidget(self.team_role_summary)
@@ -398,9 +402,10 @@ class FourSightDesktopWindow(QMainWindow):
         shell.addWidget(content, 1)
         self.navigation.currentRowChanged.connect(self._navigate)
 
-    def _open_team_role_map(self, _url=None):
-        if self.team_role_map_path.exists():
-            QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.team_role_map_path)))
+    def _open_team_role_map(self, url=None):
+        target = self.team_role_map_pdf_path if url and url.host() == "pdf" else self.team_role_map_path
+        if target.exists():
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
 
     def _navigate(self, index: int):
         self.workspace.setCurrentIndex(index)
