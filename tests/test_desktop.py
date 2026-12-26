@@ -7,7 +7,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import QApplication, QWidget
 
 from foursight.app import Runtime
@@ -26,7 +26,12 @@ class DesktopAppTest(unittest.TestCase):
         data = self.runtime.default_input
         self.briefing = self.runtime.service.create_briefing(
             news=[
-                {"title": "야간 축제 안전관리 강화", "source": "지역신문", "link": "https://example.test/1"},
+                {
+                    "title": "야간 축제 안전관리 강화",
+                    "source": "지역신문",
+                    "link": "https://example.test/1",
+                    "related_festivals": ["서울빛초롱축제"],
+                },
                 {"title": "가족 체험 행사 확대", "source": "문화일보", "link": "https://example.test/2"},
             ],
             festivals=data["festivals"][:3],
@@ -41,22 +46,26 @@ class DesktopAppTest(unittest.TestCase):
         self.runtime.database.close()
         self.tempdir.cleanup()
 
-    def test_native_app_has_four_visual_workspaces_including_calendar(self):
+    def test_native_app_starts_with_orchestrator_and_separate_approval_workspace(self):
         self.assertEqual(self.window.objectName(), "foursight-desktop-app")
-        self.assertEqual(self.window.navigation.count(), 4)
-        self.assertEqual(self.window.workspace.count(), 4)
+        self.assertEqual(self.window.navigation.count(), 5)
+        self.assertEqual(self.window.workspace.count(), 5)
         self.assertEqual(self.window.workspace.currentIndex(), 0)
-        self.assertEqual(self.window.workspace.widget(0).objectName(), "briefing-workspace")
-        self.assertEqual(self.window.page_title.text(), "오늘의 축제 인텔리전스")
+        self.assertEqual(self.window.workspace.widget(0).objectName(), "orchestrator-workspace")
+        self.assertEqual(self.window.workspace.widget(1).objectName(), "approval-workspace")
+        self.assertEqual(self.window.page_title.text(), "대화형 축제 오케스트레이터")
         self.assertEqual(
-            [self.window.navigation.item(index).text() for index in range(4)],
-            ["오늘의 개요", "축제 캘린더", "검토·승인", "승인 기획서"],
+            [self.window.navigation.item(index).text() for index in range(5)],
+            ["오케스트레이터", "검토·승인", "오늘의 개요", "축제 캘린더", "승인 기획서"],
         )
-        self.assertTrue(all(not self.window.navigation.item(index).icon().isNull() for index in range(4)))
+        self.assertTrue(all(not self.window.navigation.item(index).icon().isNull() for index in range(5)))
         self.assertFalse(self.window.refresh_button.icon().isNull())
         self.assertIsNotNone(self.window.findChild(QWidget, "briefing-context-band"))
         self.assertTrue(self.window.findChild(QWidget, "orchestrator-workspace").isAncestorOf(self.window.run_button))
+        self.assertTrue(self.window.findChild(QWidget, "approval-workspace").isAncestorOf(self.window.approve_button))
+        self.assertFalse(self.window.findChild(QWidget, "orchestrator-workspace").isAncestorOf(self.window.approve_button))
         self.assertIsNotNone(self.window.findChild(object, "orchestrator-workspace"))
+        self.assertIsNotNone(self.window.findChild(object, "approval-workspace"))
         self.assertIsNotNone(self.window.findChild(object, "briefing-workspace"))
         self.assertIsNotNone(self.window.findChild(object, "calendar-workspace"))
         self.assertIsNotNone(self.window.findChild(object, "planning-workspace"))
@@ -65,6 +74,48 @@ class DesktopAppTest(unittest.TestCase):
         self.assertIn("#B44932", APP_STYLE)
         self.assertIn("#FBF6F1", APP_STYLE)
         self.assertNotIn("#167A56", APP_STYLE)
+
+    def test_conversation_orchestrator_dominates_main_workspace(self):
+        self.window.navigation.setCurrentRow(0)
+        self.window.resize(1440, 900)
+        self.window.show()
+        self.app.processEvents()
+        page = self.window.findChild(QWidget, "orchestrator-workspace")
+        chat = self.window.findChild(QWidget, "orchestrator-chat-card")
+        run_panel = self.window.findChild(QWidget, "run-briefing-panel")
+        self.assertIsNotNone(chat)
+        chat_position = chat.mapTo(page, QPoint(0, 0))
+        run_position = run_panel.mapTo(page, QPoint(0, 0))
+        self.assertLess(chat_position.y(), run_position.y())
+        self.assertGreaterEqual(chat.width(), int(page.width() * 0.9))
+
+    def test_calendar_selection_shows_only_related_clickable_articles(self):
+        self.window.refresh_state()
+        self.window.calendar_news.extend(
+            [
+                {"title": "도심 야간 교통 단속 확대", "source": "교통신문", "link": "https://example.test/3"},
+                {"title": "청계천 수질 정비 공사", "source": "환경신문", "link": "https://example.test/4"},
+            ]
+        )
+        festival = self.briefing["payload"]["festivals"][0]
+        self.window.calendar_widget.select_festival(festival)
+        self.app.processEvents()
+        related_text = self.window.calendar_related_articles.toPlainText()
+        related_html = self.window.calendar_related_articles.toHtml()
+        self.assertIn("야간 축제 안전관리 강화", related_text)
+        self.assertNotIn("가족 체험 행사 확대", related_text)
+        self.assertNotIn("도심 야간 교통 단속 확대", related_text)
+        self.assertNotIn("청계천 수질 정비 공사", related_text)
+        self.assertIn("https://example.test/1", related_html)
+        self.assertTrue(self.window.calendar_related_articles.openExternalLinks())
+
+    def test_created_plan_opens_the_approved_plan_workspace(self):
+        self.runtime.service.approve_briefing(self.briefing["id"], "테스트 승인자")
+        self.window.refresh_state()
+        self.window.create_plan()
+        self.app.processEvents()
+        self.assertEqual(self.window.navigation.currentRow(), 4)
+        self.assertEqual(self.window.workspace.currentWidget().objectName(), "planning-workspace")
 
     def test_new_desktop_install_starts_with_one_offline_demo_briefing(self):
         empty_runtime = Runtime(Path(self.tempdir.name) / "fresh-desktop.db")
