@@ -57,6 +57,60 @@ SURFACE = "#FFFDFC"
 CANVAS = "#FBF6F1"
 AMBER = "#8A3B29"
 
+PRESENTATION_WBS = (
+    ("M1 대상 사용자·핵심 이용 흐름 정의", "고아름", "6일", 0, 0),
+    ("M1 화면 목적·데이터 필드·상태 전이 정의", "고아름", "약 2주 · 13일", 0, 1),
+    ("M3 정보 위계·좌측 메뉴·화면 이동 설계", "고아름", "약 2주 · 13일", 0, 1),
+    ("M3 오케스트레이터 대화 UI·입력 폼 구현", "고아름", "2주 · 14일", 1, 2),
+    ("M4 검토·승인 복수선택 UI 구현", "고아름", "2주 · 14일", 1, 2),
+    ("M4 캘린더·기사·공문·공지 연결 UI", "고아름", "1주 · 7일", 2, 2),
+    ("M4 승인 기획서 조회·문서함 UI 구현", "고아름", "약 2주 · 13일", 2, 3),
+    ("M3 사용자·페르소나 설정 UI 구현", "고아름", "약 2주 · 13일", 2, 3),
+    ("M3 입력·선택·조회·상태 표시 상호작용 구현", "고아름", "1주 · 7일", 3, 3),
+    ("M3 오류·빈 값·최소 화면 상태 구현", "고아름", "약 2주 · 12일", 3, 4),
+    ("M3 접근성·해상도·가독성 점검", "고아름", "약 2주 · 12일", 3, 4),
+    ("M6 디자인 일관성·최종 화면 캡처", "고아름", "5일", 4, 4),
+    ("M5 테스트 결함 UI 수정·재현 확인", "고아름", "약 2주 · 12일", 3, 4),
+    ("M6 보고서 UI·패키지 화면 최종 확인", "고아름", "5일", 4, 4),
+    ("M6 기능 흐름·사용성 개선안 문서화", "고아름", "5일", 4, 4),
+    ("최종 데모 동선·슬라이드·리허설", "고아름", "6일", 4, 5),
+    ("M6 릴리스 공동 승인·UI 사용 흐름 확인", "고아름", "1일", 5, 5),
+    ("M1 제품 목표·범위·개발 우선순위 확정", "권혁", "6일", 0, 0),
+    ("M1 아키텍처·모듈·서비스 경계 설계", "권혁", "약 2주 · 13일", 0, 1),
+    ("M1 데이터 모델·데이터베이스 설계", "권혁", "약 2주 · 13일", 0, 1),
+    ("M1 보안·승인 원칙·연결 규칙 확정", "권혁", "6일", 0, 0),
+    ("M2 뉴스·축제 데이터·API 어댑터", "권혁", "2주 · 14일", 1, 2),
+    ("M2 수요 범위·근거 추적 데이터 처리", "권혁", "2주 · 14일", 1, 2),
+    ("M2 오케스트레이터 파이프라인 개발", "권혁", "2주 · 14일", 1, 2),
+    ("M2 전문 에이전트 파이프라인 개발", "권혁", "2주 · 14일", 1, 2),
+    ("M4 승인 게이트·승인 전 생성 차단", "권혁", "2주 · 14일", 1, 2),
+    ("M4 기획서 생성·조회·결과 재현 로직", "권혁", "약 2주 · 13일", 2, 3),
+    ("M1 보안·API·데이터 정합성 처리", "권혁", "1주 · 7일", 3, 3),
+    ("M3 화면 연동·예외 처리·통합 개발", "권혁", "1주 · 7일", 3, 3),
+    ("M5 테스트 결함 백엔드 수정·회귀 지원", "권혁", "약 2주 · 12일", 3, 4),
+    ("M6 기획서 템플릿·승인 이력·출처 데이터 연동", "권혁", "1주 · 7일", 3, 3),
+    ("M6 CI·패키징·운영체제별 설치 가이드", "권혁", "약 2주 · 12일", 3, 4),
+    ("M6 기술 의사결정·릴리스 변경 기록", "권혁", "5일", 4, 4),
+    ("M6 코드 동결·배포·백업·릴리스 기록·기술 Q&A", "권혁", "6일", 4, 5),
+    ("M1 아키텍처·승인·보안 원칙 검토", "황길종", "6일", 0, 0),
+    ("M5 완료 조건·근거·누락값 검증 기준 수립", "황길종", "6일", 0, 0),
+    ("M5 단위 테스트 케이스·테스트 데이터 구축", "황길종", "약 2주 · 13일", 0, 1),
+    ("M5 통합 테스트·서비스 계층 추적 검증", "황길종", "2주 · 14일", 1, 2),
+    ("M5 사용자 시나리오·회귀 테스트 설계", "황길종", "2주 · 14일", 1, 2),
+    ("M5 정상·오류·빈 값·최소 화면 검증", "황길종", "2주 · 14일", 1, 2),
+    ("M5 승인 차단·승인 후 결과 재현 검증", "황길종", "2주 · 14일", 1, 2),
+    ("M5 근거 링크·기사 연결·데이터 정합성 검증", "황길종", "1주 · 7일", 2, 2),
+    ("M2 뉴스·축제 데이터·에이전트 결과 검증", "황길종", "약 2주 · 13일", 2, 3),
+    ("M5 결함 재현 절차·기대 결과·증거 화면 기록", "황길종", "1주 · 7일", 3, 3),
+    ("M6 축제 기획서 템플릿 개발", "황길종", "1주 · 7일", 3, 3),
+    ("M6 검토 기록·검증 보고서 템플릿 개발", "황길종", "1주 · 7일", 3, 3),
+    ("M6 Windows 실행파일 검증", "황길종", "5일", 4, 4),
+    ("M6 macOS 실행파일 검증", "황길종", "5일", 4, 4),
+    ("M6 Linux 실행파일 검증", "황길종", "5일", 4, 4),
+    ("M5 독립 회귀·사용자 인수 테스트", "황길종", "약 2주 · 12일", 3, 4),
+    ("M6 릴리스 공동 승인·최종 제출물 품질 확인", "황길종", "6일", 4, 5),
+)
+
 APP_STYLE = f"""
 QMainWindow, QWidget#app-root {{ background: {CANVAS}; color: {INK}; }}
 QFrame#sidebar {{ background: {GREEN_DARK}; border: none; }}
@@ -374,12 +428,13 @@ class FourSightDesktopWindow(QMainWindow):
             ("fa5s.file-alt", "승인 기획서"),
             ("fa5s.cog", "기준정보 설정"),
             ("fa5s.users-cog", "팀 R&R"),
+            ("fa5s.tasks", "발표 WBS"),
         )
         for icon_name, label in nav_items:
             item = QListWidgetItem(qta.icon(icon_name, color="#E8CEC5", color_active="#FFFFFF"), label)
             self.navigation.addItem(item)
         self.navigation.setCurrentRow(0)
-        self.navigation.setFixedHeight(378)
+        self.navigation.setFixedHeight(441)
         self.navigation.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         side.addWidget(self.navigation)
         self.team_role_map_path = team_role_map_path()
@@ -426,6 +481,7 @@ class FourSightDesktopWindow(QMainWindow):
         self.workspace.addWidget(self._build_planning_workspace())
         self.workspace.addWidget(self._build_persona_settings_workspace())
         self.workspace.addWidget(self._build_team_roles_workspace())
+        self.workspace.addWidget(self._build_presentation_wbs_workspace())
         content_layout.addWidget(self.workspace, 1)
         shell.addWidget(content, 1)
         self.navigation.currentRowChanged.connect(self._navigate)
@@ -444,6 +500,7 @@ class FourSightDesktopWindow(QMainWindow):
             "승인된 근거로 만드는 기획서",
             "기준정보 설정",
             "팀 역할과 책임(R&R)",
+            "1월 30일 최종 발표 WBS",
         )
         self.page_title.setText(titles[max(0, index)])
 
@@ -1208,6 +1265,117 @@ class FourSightDesktopWindow(QMainWindow):
         self.team_role_web_view.setObjectName("team-role-map-view")
         self.team_role_web_view.setUrl(QUrl.fromLocalFile(str(self.team_role_map_path)))
         layout.addWidget(self.team_role_web_view, 1)
+        return page
+
+    def _build_presentation_wbs_workspace(self):
+        page = QWidget()
+        page.setObjectName("presentation-wbs-workspace")
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+
+        summary = self._card(name="presentation-wbs-summary")
+        summary_layout = QHBoxLayout(summary)
+        summary_layout.setContentsMargins(18, 14, 18, 14)
+        title_box = QVBoxLayout()
+        deadline = QLabel("FINAL PRESENTATION · 2027.01.30 SAT")
+        deadline.setStyleSheet(f"color:{GREEN};font-size:11px;font-weight:900;letter-spacing:1px;")
+        title = QLabel("R&R 6개 모듈 · 51개 세부업무 · 주차별 병렬 간트")
+        title.setStyleSheet(f"color:{INK};font-size:18px;font-weight:800;")
+        self.wbs_parallel_rule = QLabel(
+            "R&R의 주도·연동·검증·수정·템플릿·배포 책임을 개인별 17개 업무로 세분화했습니다. "
+            "고아름, 권혁, 황길종은 앞 사람의 완료를 기다리지 않고 기능 계약·목업·테스트 데이터로 병렬 진행하며 구간 말에만 통합 점검합니다."
+        )
+        self.wbs_parallel_rule.setObjectName("wbs-parallel-rule")
+        self.wbs_parallel_rule.setWordWrap(True)
+        self.wbs_parallel_rule.setStyleSheet(f"color:{MUTED};font-size:12px;line-height:1.45;")
+        title_box.addWidget(deadline)
+        title_box.addWidget(title)
+        title_box.addWidget(self.wbs_parallel_rule)
+        summary_layout.addLayout(title_box, 1)
+        days = QLabel("D-DAY\n1월 30일")
+        days.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        days.setFixedSize(112, 72)
+        days.setStyleSheet(
+            f"background:{GREEN_SOFT};color:{GREEN};border:1px solid {BORDER};"
+            "border-radius:12px;font-size:16px;font-weight:900;"
+        )
+        summary_layout.addWidget(days)
+        layout.addWidget(summary)
+
+        week_labels = ("12/29–1/3", "1/4–1/10", "1/11–1/17", "1/18–1/24", "1/25–1/29", "1/30")
+        self.wbs_table = QTableWidget(len(PRESENTATION_WBS), 8)
+        self.wbs_table.setObjectName("presentation-wbs-table")
+        self.wbs_table.setHorizontalHeaderLabels(("업무 · 소요기간", "담당자", *week_labels))
+        self.wbs_table.verticalHeader().setVisible(False)
+        self.wbs_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.wbs_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.wbs_table.setWordWrap(True)
+        self.wbs_table.setColumnWidth(0, 280)
+        self.wbs_table.setColumnWidth(1, 80)
+        header = self.wbs_table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
+        for column in range(2, 8):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+        owner_colors = {
+            "고아름": ("#FFF0EA", "#9C3E2B", "#C84E36"),
+            "권혁": ("#F2E8E4", GREEN_DARK, "#5C352C"),
+            "황길종": ("#FFF5D8", "#745100", "#C99618"),
+        }
+        for row, (task, owner, duration, start_week, end_week) in enumerate(PRESENTATION_WBS):
+            self.wbs_table.setRowHeight(row, 58)
+            background, foreground, bar_color = owner_colors[owner]
+
+            task_item = QTableWidgetItem(f"{task}\n{duration}")
+            task_item.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            task_item.setBackground(QColor(background))
+            task_item.setForeground(QColor(INK))
+            task_font = task_item.font()
+            task_font.setBold(True)
+            task_item.setFont(task_font)
+            self.wbs_table.setItem(row, 0, task_item)
+
+            owner_item = QTableWidgetItem(owner)
+            owner_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            owner_item.setBackground(QColor(background))
+            owner_item.setForeground(QColor(foreground))
+            owner_font = owner_item.font()
+            owner_font.setBold(True)
+            owner_item.setFont(owner_font)
+            self.wbs_table.setItem(row, 1, owner_item)
+
+            for week in range(6):
+                bar_text = ""
+                if start_week <= week <= end_week:
+                    if start_week == end_week:
+                        bar_text = "시작→완료"
+                    elif week == start_week:
+                        bar_text = "시작  ━"
+                    elif week == end_week:
+                        bar_text = "━  완료"
+                    else:
+                        bar_text = "━━━━"
+                bar_item = QTableWidgetItem(bar_text)
+                bar_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                if bar_text:
+                    bar_item.setBackground(QColor(bar_color))
+                    bar_item.setForeground(QColor("#FFFFFF"))
+                    bar_font = bar_item.font()
+                    bar_font.setBold(True)
+                    bar_item.setFont(bar_font)
+                self.wbs_table.setItem(row, week + 2, bar_item)
+        layout.addWidget(self.wbs_table, 1)
+
+        checkpoint = QLabel(
+            "공동 체크포인트  ·  1/3 계약·검증 기준 동결  ·  1/10 핵심 기능  ·  1/17 통합본  ·  "
+            "1/24 RC1  ·  1/29 코드·발표 동결  ·  1/30 최종 발표"
+        )
+        checkpoint.setWordWrap(True)
+        checkpoint.setStyleSheet(
+            f"background:{GREEN_DARK};color:white;border-radius:9px;padding:10px 14px;font-size:11px;font-weight:800;"
+        )
+        layout.addWidget(checkpoint)
         return page
 
     def _build_persona_settings_workspace(self):

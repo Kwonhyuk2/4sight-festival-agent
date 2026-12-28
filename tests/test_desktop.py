@@ -50,17 +50,17 @@ class DesktopAppTest(unittest.TestCase):
 
     def test_native_app_starts_with_orchestrator_and_separate_approval_workspace(self):
         self.assertEqual(self.window.objectName(), "foursight-desktop-app")
-        self.assertEqual(self.window.navigation.count(), 6)
-        self.assertEqual(self.window.workspace.count(), 6)
+        self.assertEqual(self.window.navigation.count(), 7)
+        self.assertEqual(self.window.workspace.count(), 7)
         self.assertEqual(self.window.workspace.currentIndex(), 0)
         self.assertEqual(self.window.workspace.widget(0).objectName(), "orchestrator-workspace")
         self.assertEqual(self.window.workspace.widget(1).objectName(), "approval-workspace")
         self.assertEqual(self.window.page_title.text(), "대화형 축제 오케스트레이터")
         self.assertEqual(
-            [self.window.navigation.item(index).text() for index in range(6)],
-            ["오케스트레이터", "검토·승인", "축제 캘린더", "승인 기획서", "기준정보 설정", "팀 R&R"],
+            [self.window.navigation.item(index).text() for index in range(7)],
+            ["오케스트레이터", "검토·승인", "축제 캘린더", "승인 기획서", "기준정보 설정", "팀 R&R", "발표 WBS"],
         )
-        self.assertTrue(all(not self.window.navigation.item(index).icon().isNull() for index in range(6)))
+        self.assertTrue(all(not self.window.navigation.item(index).icon().isNull() for index in range(7)))
         self.assertFalse(self.window.refresh_button.icon().isNull())
         self.assertTrue(self.window.findChild(QWidget, "orchestrator-workspace").isAncestorOf(self.window.run_button))
         self.assertTrue(self.window.findChild(QWidget, "approval-workspace").isAncestorOf(self.window.approve_button))
@@ -72,6 +72,71 @@ class DesktopAppTest(unittest.TestCase):
         self.assertIsNotNone(self.window.findChild(object, "planning-workspace"))
         self.assertIsNotNone(self.window.findChild(object, "persona-settings-workspace"))
         self.assertIsNotNone(self.window.findChild(object, "team-roles-workspace"))
+        self.assertIsNotNone(self.window.findChild(object, "presentation-wbs-workspace"))
+
+    def test_presentation_wbs_keeps_all_three_people_parallel_until_january_30(self):
+        self.window.navigation.setCurrentRow(6)
+        self.app.processEvents()
+        self.assertEqual(self.window.page_title.text(), "1월 30일 최종 발표 WBS")
+        self.assertEqual(self.window.workspace.currentWidget().objectName(), "presentation-wbs-workspace")
+        self.assertEqual(self.window.wbs_table.rowCount(), 51)
+        self.assertEqual(self.window.wbs_table.columnCount(), 8)
+        self.assertEqual(
+            [self.window.wbs_table.horizontalHeaderItem(column).text() for column in range(8)],
+            ["업무 · 소요기간", "담당자", "12/29–1/3", "1/4–1/10", "1/11–1/17", "1/18–1/24", "1/25–1/29", "1/30"],
+        )
+        owner_weeks = {"고아름": set(), "권혁": set(), "황길종": set()}
+        owner_rows = {"고아름": 0, "권혁": 0, "황길종": 0}
+        tasks = []
+        for row in range(self.window.wbs_table.rowCount()):
+            task = self.window.wbs_table.item(row, 0).text()
+            owner = self.window.wbs_table.item(row, 1).text()
+            tasks.append(task)
+            owner_rows[owner] += 1
+            self.assertRegex(task.splitlines()[-1], r"(주|일)")
+            for week_column in range(2, 8):
+                if self.window.wbs_table.item(row, week_column).text():
+                    owner_weeks[owner].add(week_column)
+        self.assertEqual(owner_rows, {"고아름": 17, "권혁": 17, "황길종": 17})
+        self.assertTrue(all(weeks == set(range(2, 8)) for weeks in owner_weeks.values()))
+        task_text = "\n".join(tasks)
+        for required in (
+            "대상 사용자·핵심 이용 흐름 정의",
+            "화면 목적·데이터 필드·상태 전이 정의",
+            "정보 위계·좌측 메뉴·화면 이동 설계",
+            "오케스트레이터 대화 UI·입력 폼 구현",
+            "검토·승인 복수선택 UI 구현",
+            "캘린더·기사·공문·공지 연결 UI",
+            "오류·빈 값·최소 화면 상태 구현",
+            "접근성·해상도·가독성 점검",
+            "제품 목표·범위·개발 우선순위 확정",
+            "아키텍처·모듈·서비스 경계 설계",
+            "데이터 모델·데이터베이스 설계",
+            "뉴스·축제 데이터·API 어댑터",
+            "오케스트레이터 파이프라인 개발",
+            "전문 에이전트 파이프라인 개발",
+            "승인 게이트·승인 전 생성 차단",
+            "기획서 생성·조회·결과 재현 로직",
+            "보안·API·데이터 정합성 처리",
+            "테스트 결함 백엔드 수정·회귀 지원",
+            "기획서 템플릿·승인 이력·출처 데이터 연동",
+            "완료 조건·근거·누락값 검증 기준 수립",
+            "단위 테스트 케이스·테스트 데이터 구축",
+            "통합 테스트·서비스 계층 추적 검증",
+            "사용자 시나리오·회귀 테스트 설계",
+            "정상·오류·빈 값·최소 화면 검증",
+            "승인 차단·승인 후 결과 재현 검증",
+            "근거 링크·기사 연결·데이터 정합성 검증",
+            "결함 재현 절차·기대 결과·증거 화면 기록",
+            "축제 기획서 템플릿 개발",
+            "검토 기록·검증 보고서 템플릿 개발",
+            "Windows 실행파일 검증",
+            "macOS 실행파일 검증",
+            "Linux 실행파일 검증",
+            "릴리스 공동 승인·최종 제출물 품질 확인",
+        ):
+            self.assertIn(required, task_text)
+        self.assertIn("병렬", self.window.wbs_parallel_rule.text())
 
     def test_native_app_uses_a_festival_editorial_tone_not_procurement_green(self):
         self.assertIn("#B44932", APP_STYLE)
