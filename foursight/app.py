@@ -125,12 +125,45 @@ class Runtime:
         self.controller = AppController(self.service)
         self.default_input = json.loads(default_input_path().read_text(encoding="utf-8"))
 
-    def run_morning(self):
+    def build_morning_request(self, event_conditions: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        request = dict(self.default_input["request"])
+        conditions = event_conditions or {}
+        purpose = str(conditions.get("event_purpose") or "").strip()
+        participant_min = conditions.get("participant_min")
+        participant_max = conditions.get("participant_max")
+        budget_min = conditions.get("budget_min")
+        budget_max = conditions.get("budget_max")
+        event_start = str(conditions.get("event_start") or "").strip()
+        event_end = str(conditions.get("event_end") or "").strip()
+        if purpose:
+            request["event_purpose"] = purpose
+            request["theme"] = purpose
+        participant_values = sorted(int(value) for value in (participant_min, participant_max) if value)
+        if participant_values:
+            request["participant_min"] = participant_values[0]
+            request["participant_max"] = participant_values[-1]
+            request["capacity_per_session"] = participant_values[-1]
+            request["sessions"] = 1
+        budget_values = sorted(int(value) for value in (budget_min, budget_max) if value)
+        if budget_values:
+            request["budget_min"] = budget_values[0]
+            request["budget_max"] = budget_values[-1]
+            request["budget"] = budget_values[-1]
+        if event_start:
+            request["event_start"] = event_start
+        if event_end:
+            request["event_end"] = event_end
+        if event_start or event_end:
+            request["event_period"] = f"{event_start or '미정'} ~ {event_end or '미정'}"
+        return request
+
+    def run_morning(self, event_conditions: Optional[Dict[str, Any]] = None):
+        request = self.build_morning_request(event_conditions)
         return run_morning_briefing(
             self.service,
             NewsCollector(),
             self.default_input["festivals"],
-            self.default_input["request"],
+            request,
             self.default_input["analogs"],
             festival_collector=FestivalCollector(),
         )

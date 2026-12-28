@@ -284,6 +284,60 @@
     }
     .feedback-loop .loop-arrow { font-size: 18px; }
 
+    .persona-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 32px;
+    }
+    .persona-card {
+      display: grid;
+      grid-template-columns: 54px 1fr;
+      gap: 14px;
+      padding: 20px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--surface);
+    }
+    .persona-icon {
+      display: grid;
+      place-items: center;
+      width: 54px;
+      height: 54px;
+      border-radius: 16px;
+      color: white;
+      background: var(--accent-dark);
+      font-size: 18px;
+      font-weight: 900;
+    }
+    .persona-head { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
+    .persona-head h3 { margin: 0; font-size: 18px; }
+    .persona-head small { color: var(--muted); font-size: 9px; font-weight: 800; letter-spacing: .1em; }
+    .persona-focus { margin: 4px 0 12px; color: var(--accent-dark); font-size: 11px; font-weight: 800; }
+    .persona-points { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .persona-point { padding: 9px 10px; border-radius: 9px; background: var(--soft); }
+    .persona-point b { display: block; margin-bottom: 3px; color: var(--accent-dark); font-size: 9px; }
+    .persona-point span { color: #4f3b36; font-size: 10px; }
+    .persona-output {
+      grid-column: 1 / -1;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 10px;
+    }
+    .persona-output b { color: var(--ink); }
+    .persona-rule {
+      margin: -18px 0 32px;
+      padding: 12px 15px;
+      border: 1px dashed var(--accent);
+      border-radius: 11px;
+      color: var(--accent-dark);
+      background: var(--accent-pale);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
     .people {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -477,7 +531,7 @@
     footer .note { color: #c99688; text-align: right; }
 
     @media (max-width: 1050px) {
-      .people, .architecture { grid-template-columns: 1fr; }
+      .people, .architecture, .persona-grid { grid-template-columns: 1fr; }
       .lifecycle { grid-template-columns: 1fr; }
       .life-step { border-right: 0; border-bottom: 1px solid var(--line); }
       .life-step::after { content: "↓"; right: 14px; top: 18px; }
@@ -551,7 +605,7 @@
           </div>
           <div class="decision-step persona-step">
             <div class="decision-no">05</div>
-            <div class="decision-copy"><b>4개 관점 의사결정 지원</b><span>같은 브리핑을 성과·실속·경험·안정의 고정된 4개 관점으로 동시에 분석</span></div>
+            <div class="decision-copy"><b>4개 관점 의사결정 지원</b><span>같은 브리핑을 부스트·버디·루미·세이프의 고정된 4개 관점으로 동시에 분석</span></div>
             <span class="decision-owner">4개 페르소나</span>
           </div>
           <div class="decision-step final-step">
@@ -560,6 +614,64 @@
             <span class="decision-owner">Human Gate</span>
           </div>
         </div>
+      </section>
+
+      <section aria-labelledby="persona-title">
+        <div class="section-head">
+          <h2 id="persona-title">의사결정 페르소나 4가지</h2>
+          <p>동일한 브리핑 근거를 서로 다른 판단 질문으로 읽어 네 가지 답변을 동시에 제공</p>
+        </div>
+        <div class="persona-grid">
+          <article class="persona-card">
+            <div class="persona-icon">01</div>
+            <div>
+              <div class="persona-head"><h3>부스트</h3><small>도전자 · 확장적 사고</small></div>
+              <p class="persona-focus">목표 참가자 수 · 모집 계획 | 홍보 채널 · 프로그램 매력도</p>
+              <div class="persona-points">
+                <div class="persona-point"><b>핵심 질문</b><span>어떻게 하면 더 많은 사람이 참여하고 싶어 할까?</span></div>
+                <div class="persona-point"><b>판단 기준</b><span>참여 확대 가능성 · 접근성과 화제성이 높은 안</span></div>
+              </div>
+              <div class="persona-output"><b>분석 단계</b> · 참여 대상 파악 → 참여 저해 요인 → 새 홍보 방법 → 추가 참여 인원 추정<br><b>검증 질문</b> · 예상 수요를 과대평가하지 않았나?</div>
+            </div>
+          </article>
+          <article class="persona-card">
+            <div class="persona-icon">02</div>
+            <div>
+              <div class="persona-head"><h3>버디</h3><small>현실주의자 · 논리적 사고</small></div>
+              <p class="persona-focus">세부 예산안 · 예상 비용 | 가용 인력 · 추가 발생 비용</p>
+              <div class="persona-points">
+                <div class="persona-point"><b>핵심 질문</b><span>지금 가진 예산과 인력으로 실제로 운영할 수 있을까?</span></div>
+                <div class="persona-point"><b>판단 기준</b><span>실행 가능성 · 비용 대비 효과가 큰 안</span></div>
+              </div>
+              <div class="persona-output"><b>분석 단계</b> · 가용 자원 확인 → 필요 자원 산정 → 부족 자원 파악 → 투입 대비 효과 비교<br><b>검증 질문</b> · 비용을 줄이다 핵심 체험이 빠졌나?</div>
+            </div>
+          </article>
+          <article class="persona-card">
+            <div class="persona-icon">03</div>
+            <div>
+              <div class="persona-head"><h3>루미</h3><small>상상가 · 창의적 사고</small></div>
+              <p class="persona-focus">프로그램 구성 · 체험 방식 | 참여 순서 · 준비물</p>
+              <div class="persona-points">
+                <div class="persona-point"><b>핵심 질문</b><span>행사가 끝난 뒤 참여자는 어떤 장면을 기억할까?</span></div>
+                <div class="persona-point"><b>판단 기준</b><span>참여 경험과 차별성 · 함께 만들고 교류하는 안</span></div>
+              </div>
+              <div class="persona-output"><b>분석 단계</b> · 기대 파악 → 입장부터 퇴장까지 추적 → 몰입 단절 지점 → 직접 참여 활동 설계<br><b>검증 질문</b> · 준비 시간과 운영 난이도는 적절한가?</div>
+            </div>
+          </article>
+          <article class="persona-card">
+            <div class="persona-icon">04</div>
+            <div>
+              <div class="persona-head"><h3>세이프</h3><small>수호자 · 예방적 사고</small></div>
+              <p class="persona-focus">장소 수용 인원 · 회차별 인원 | 입퇴장 동선 · 우천 대응 계획</p>
+              <div class="persona-points">
+                <div class="persona-point"><b>핵심 질문</b><span>계획이 어긋나면 어떤 문제가 생길 수 있을까?</span></div>
+                <div class="persona-point"><b>판단 기준</b><span>운영 안정성 · 위험을 미리 통제할 수 있는 안</span></div>
+              </div>
+              <div class="persona-output"><b>분석 단계</b> · 운영 환경 확인 → 혼잡·우천 가정 → 가능성과 피해 평가 → 예방·비상 대응<br><b>검증 질문</b> · 대응 가능한 위험 때문에 포기한 건 없나?</div>
+            </div>
+          </article>
+        </div>
+        <div class="persona-rule">운영 원칙 · 네 페르소나는 사용자를 임의로 분류하거나 관점별 점수를 조정하지 않습니다. 같은 브리핑의 확인된 데이터와 누락 정보를 공유하고, 관점별 질문과 권고만 다르게 제공합니다.</div>
       </section>
 
       <section aria-labelledby="flow-title">

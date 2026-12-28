@@ -84,17 +84,23 @@ jobs:
       - name: Archive and verify macOS download
         if: runner.os == 'macOS'
         run: |
-          ditto -c -k --sequesterRsrc --keepParent dist/4Sight.app dist/4Sight-macOS.zip
+          mkdir -p dist/4Sight-macOS
+          ditto dist/4Sight.app dist/4Sight-macOS/4Sight.app
+          cp docs/INSTALL_MACOS.md dist/4Sight-macOS/INSTALL_MACOS.md
+          ditto -c -k --sequesterRsrc --keepParent dist/4Sight-macOS dist/4Sight-macOS.zip
           mkdir -p "$RUNNER_TEMP/4sight-archive-smoke"
           ditto -x -k dist/4Sight-macOS.zip "$RUNNER_TEMP/4sight-archive-smoke"
-          "$RUNNER_TEMP/4sight-archive-smoke/4Sight.app/Contents/MacOS/4Sight"
+          test -f "$RUNNER_TEMP/4sight-archive-smoke/4Sight-macOS/INSTALL_MACOS.md"
+          "$RUNNER_TEMP/4sight-archive-smoke/4Sight-macOS/4Sight.app/Contents/MacOS/4Sight"
       - name: Archive and verify Windows download
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          Copy-Item docs/INSTALL_WINDOWS.md dist/4Sight/INSTALL_WINDOWS.md
           Compress-Archive -Path dist\4Sight -DestinationPath dist\4Sight-Windows.zip
           New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\4sight-archive-smoke" | Out-Null
           Expand-Archive -Path dist\4Sight-Windows.zip -DestinationPath "$env:RUNNER_TEMP\4sight-archive-smoke"
+          if (-not (Test-Path "$env:RUNNER_TEMP\4sight-archive-smoke\4Sight\INSTALL_WINDOWS.md")) { throw "Windows install guide missing" }
           & "$env:RUNNER_TEMP\4sight-archive-smoke\4Sight\4Sight.exe"
 
       - name: Upload Linux archive

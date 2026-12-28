@@ -36,6 +36,10 @@ class Database:
                     content TEXT NOT NULL,
                     FOREIGN KEY (briefing_id) REFERENCES briefings(id)
                 );
+                CREATE TABLE IF NOT EXISTS settings (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                );
                 """
             )
             self.connection.commit()

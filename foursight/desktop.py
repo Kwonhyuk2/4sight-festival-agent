@@ -6,13 +6,15 @@ from typing import Any, Dict, Optional
 
 import qtawesome as qta
 import pyqtgraph as pg
-from PySide6.QtCharts import QBarCategoryAxis, QBarSeries, QBarSet, QChart, QChartView, QValueAxis
-from PySide6.QtCore import QObject, QMargins, QPointF, QRunnable, QRectF, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, QPointF, QRunnable, QRectF, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QPainter, QPen, QTextDocument
+from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication,
     QAbstractItemView,
+    QButtonGroup,
     QFrame,
+    QFormLayout,
     QGridLayout,
     QHBoxLayout,
     QHeaderView,
@@ -22,10 +24,14 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QMainWindow,
     QPushButton,
+    QCheckBox,
+    QRadioButton,
+    QTabBar,
     QScrollArea,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QTextBrowser,
     QTextEdit,
     QVBoxLayout,
@@ -36,6 +42,9 @@ from .app import Runtime
 from .desktop_calendar import FestivalCalendarWidget, festival_date_range
 from .forecast import usable_program_analogs
 from .paths import get_data_dir, team_role_map_path, team_role_map_pdf_path
+from .personas import default_persona_definitions
+from .recommendations import rank_festival_recommendations
+from .user_preferences import USER_PREFERENCE_QUESTIONS
 from .report_assets import REPORT_IMAGES, report_asset_path
 
 GREEN = "#B44932"
@@ -275,6 +284,50 @@ class FunctionWorker(QRunnable):
             self.signals.completed.emit(result)
 
 
+class LeftTabWidget(QWidget):
+    """Compact real tabs pinned to the left on every platform."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        tab_row = QHBoxLayout()
+        tab_row.setContentsMargins(0, 0, 0, 0)
+        self._tab_bar = QTabBar()
+        self._tab_bar.setObjectName("master-data-tab-bar")
+        self._tab_bar.setExpanding(False)
+        self._tab_bar.setDrawBase(False)
+        self._tab_bar.setUsesScrollButtons(False)
+        tab_row.addWidget(self._tab_bar, 0, Qt.AlignmentFlag.AlignLeft)
+        tab_row.addStretch(1)
+        layout.addLayout(tab_row)
+        self._stack = QStackedWidget()
+        self._stack.setObjectName("master-data-tab-content")
+        layout.addWidget(self._stack, 1)
+        self._tab_bar.currentChanged.connect(self._stack.setCurrentIndex)
+
+    def addTab(self, widget, label):
+        index = self._stack.addWidget(widget)
+        self._tab_bar.addTab(label)
+        return index
+
+    def tabBar(self):
+        return self._tab_bar
+
+    def count(self):
+        return self._tab_bar.count()
+
+    def tabText(self, index):
+        return self._tab_bar.tabText(index)
+
+    def setCurrentIndex(self, index):
+        self._tab_bar.setCurrentIndex(index)
+
+    def currentIndex(self):
+        return self._tab_bar.currentIndex()
+
+
 class FourSightDesktopWindow(QMainWindow):
     """Native cross-platform workspace for the 4Sight agent workflow."""
 
@@ -317,46 +370,20 @@ class FourSightDesktopWindow(QMainWindow):
         nav_items = (
             ("fa5s.comments", "오케스트레이터"),
             ("fa5s.user-check", "검토·승인"),
-            ("fa5s.chart-pie", "오늘의 개요"),
             ("fa5s.calendar-alt", "축제 캘린더"),
             ("fa5s.file-alt", "승인 기획서"),
+            ("fa5s.cog", "기준정보 설정"),
+            ("fa5s.users-cog", "팀 R&R"),
         )
         for icon_name, label in nav_items:
             item = QListWidgetItem(qta.icon(icon_name, color="#E8CEC5", color_active="#FFFFFF"), label)
             self.navigation.addItem(item)
         self.navigation.setCurrentRow(0)
-        self.navigation.setFixedHeight(315)
+        self.navigation.setFixedHeight(378)
         self.navigation.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         side.addWidget(self.navigation)
-        side.addSpacing(8)
         self.team_role_map_path = team_role_map_path()
         self.team_role_map_pdf_path = team_role_map_pdf_path()
-        self.team_role_summary = QTextBrowser()
-        self.team_role_summary.setObjectName("team-role-summary")
-        self.team_role_summary.setFixedHeight(126)
-        self.team_role_summary.setOpenLinks(False)
-        self.team_role_summary.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.team_role_summary.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.team_role_summary.setStyleSheet(
-            "QTextBrowser{background:#321712;color:#F7E6E0;border:1px solid #6F352A;"
-            "border-radius:11px;padding:7px;}"
-        )
-        self.team_role_summary.setHtml(
-            "<div style='color:#E7B7A8;font-size:9px;font-weight:800;letter-spacing:1px;'>TEAM ROLE MAP</div>"
-            "<table width='100%' cellspacing='0' cellpadding='3' style='color:#F7E6E0;font-size:10px;'>"
-            "<tr><td width='38'><b>고아름</b></td><td>UI · 기능</td></tr>"
-            "<tr><td><b>권혁</b></td><td>전체 설계 · 개발</td></tr>"
-            "<tr><td><b>황길종</b></td><td>테스트 · 검증 · 템플릿 개발</td></tr>"
-            "</table>"
-            "<div style='margin-top:5px;padding-top:5px;border-top:1px solid #6F352A;'>"
-            "<a href='team-role://open' style='color:#F2B09E;text-decoration:none;font-weight:800;'>"
-            "전체 역할도 보기 ↗</a>"
-            "<span style='color:#8F584B;'> · </span>"
-            "<a href='team-role://pdf' style='color:#F2B09E;text-decoration:none;font-weight:800;'>"
-            "PDF 다운로드 ↓</a></div>"
-        )
-        self.team_role_summary.anchorClicked.connect(self._open_team_role_map)
-        side.addWidget(self.team_role_summary)
         side.addStretch()
         version = QLabel("Native desktop · v0.5")
         version.setObjectName("sidebar-version")
@@ -395,9 +422,10 @@ class FourSightDesktopWindow(QMainWindow):
         self.workspace = QStackedWidget()
         self.workspace.addWidget(self._build_orchestrator_workspace())
         self.workspace.addWidget(self._build_approval_workspace())
-        self.workspace.addWidget(self._build_briefing_workspace())
         self.workspace.addWidget(self._build_calendar_workspace())
         self.workspace.addWidget(self._build_planning_workspace())
+        self.workspace.addWidget(self._build_persona_settings_workspace())
+        self.workspace.addWidget(self._build_team_roles_workspace())
         content_layout.addWidget(self.workspace, 1)
         shell.addWidget(content, 1)
         self.navigation.currentRowChanged.connect(self._navigate)
@@ -412,9 +440,10 @@ class FourSightDesktopWindow(QMainWindow):
         titles = (
             "대화형 축제 오케스트레이터",
             "브리핑 검토와 담당자 승인",
-            "오늘의 축제 인텔리전스",
             "월별 지역 축제 캘린더",
             "승인된 근거로 만드는 기획서",
+            "기준정보 설정",
+            "팀 역할과 책임(R&R)",
         )
         self.page_title.setText(titles[max(0, index)])
 
@@ -507,27 +536,85 @@ class FourSightDesktopWindow(QMainWindow):
             "QLabel{background:transparent;border:none;}"
         )
         run_layout = QHBoxLayout(run_panel)
-        run_layout.setContentsMargins(18, 13, 16, 13)
+        run_layout.setContentsMargins(14, 11, 12, 11)
         run_icon = QLabel()
         run_icon.setPixmap(qta.icon("fa5s.bolt", color="#F4C1AF").pixmap(23, 23))
         run_layout.addWidget(run_icon)
         run_copy = QVBoxLayout()
-        run_title = QLabel("새 브리핑 실행")
+        run_title = QLabel("새 브리핑")
         run_title.setStyleSheet("color:white;font-size:14px;font-weight:800;")
-        run_description = QLabel("뉴스·공공행사·실적을 다시 수집해 최신 판단 근거를 생성")
+        run_description = QLabel("조건 기반 자료 수집·분석")
         run_description.setStyleSheet("color:#E8CEC5;font-size:11px;")
         run_copy.addWidget(run_title)
         run_copy.addWidget(run_description)
         run_layout.addLayout(run_copy)
         run_layout.addStretch()
-        self.run_button = QPushButton("Agent 실행")
+        self.run_button = QPushButton("검색·분석")
         self.run_button.setIcon(qta.icon("fa5s.play", color=GREEN_DARK))
         self.run_button.setStyleSheet(
-            f"background:#FFFDFC;color:{GREEN_DARK};border:none;min-height:36px;padding:0 16px;font-weight:800;"
+            f"background:#FFFDFC;color:{GREEN_DARK};border:none;min-height:36px;padding:0 12px;font-weight:800;"
         )
         self.run_button.clicked.connect(self.run_morning_async)
         run_layout.addWidget(self.run_button)
         pipeline = self._build_pipeline()
+
+        condition_card = self._card(name="event-condition-card")
+        condition_layout = QVBoxLayout(condition_card)
+        condition_layout.setContentsMargins(18, 13, 18, 14)
+        condition_layout.setSpacing(8)
+        condition_header = QHBoxLayout()
+        condition_title = QLabel("행사 조건")
+        condition_title.setStyleSheet(f"color:{INK};font-size:14px;font-weight:800;")
+        condition_note = QLabel("선택 입력 · 모두 비워두어도 바로 검색·분석할 수 있습니다")
+        condition_note.setProperty("class", "muted")
+        condition_header.addWidget(condition_title)
+        condition_header.addSpacing(8)
+        condition_header.addWidget(condition_note)
+        condition_header.addStretch()
+        condition_layout.addLayout(condition_header)
+        fields = QGridLayout()
+        fields.setHorizontalSpacing(10)
+        fields.setVerticalSpacing(4)
+        self.event_condition_inputs = {}
+
+        purpose_label = QLabel("행사 목적")
+        purpose_label.setStyleSheet(f"color:{MUTED};font-size:10px;font-weight:800;")
+        purpose_editor = QLineEdit()
+        purpose_editor.setObjectName("event-condition-event_purpose")
+        purpose_editor.setPlaceholderText("예: 지역 상권 활성화")
+        purpose_editor.setClearButtonEnabled(True)
+        self.event_condition_inputs["event_purpose"] = purpose_editor
+        fields.addWidget(purpose_label, 0, 0)
+        fields.addWidget(purpose_editor, 1, 0)
+        fields.setColumnStretch(0, 1)
+
+        range_specs = (
+            ("행사 참여인원", "participant_min", "participant_max", "최소 인원", "최대 인원"),
+            ("예산한도", "budget_min", "budget_max", "최소 예산", "최대 예산"),
+            ("행사기간", "event_start", "event_end", "시작일", "종료일"),
+        )
+        for column, (label_text, from_key, to_key, from_hint, to_hint) in enumerate(range_specs, 1):
+            label = QLabel(label_text)
+            label.setStyleSheet(f"color:{MUTED};font-size:10px;font-weight:800;")
+            fields.addWidget(label, 0, column)
+            range_widget = QWidget()
+            range_layout = QHBoxLayout(range_widget)
+            range_layout.setContentsMargins(0, 0, 0, 0)
+            range_layout.setSpacing(5)
+            for key, hint in ((from_key, from_hint), (to_key, to_hint)):
+                editor = QLineEdit()
+                editor.setObjectName(f"event-condition-{key}")
+                editor.setPlaceholderText(hint)
+                editor.setClearButtonEnabled(True)
+                self.event_condition_inputs[key] = editor
+                range_layout.addWidget(editor, 1)
+                if key == from_key:
+                    separator = QLabel("~")
+                    separator.setStyleSheet(f"color:{MUTED};font-weight:800;")
+                    range_layout.addWidget(separator)
+            fields.addWidget(range_widget, 1, column)
+            fields.setColumnStretch(column, 3 if from_key == "event_start" else 2)
+        condition_layout.addLayout(fields)
 
         chat_card = self._card()
         chat_card.setObjectName("orchestrator-chat-card")
@@ -559,60 +646,190 @@ class FourSightDesktopWindow(QMainWindow):
         composer.addWidget(self.chat_input, 1)
         composer.addWidget(send)
         chat_layout.addLayout(composer)
+        layout.addWidget(condition_card)
         layout.addWidget(chat_card, 1)
         controls = QHBoxLayout()
         controls.setSpacing(13)
-        controls.addWidget(run_panel, 4)
-        controls.addWidget(pipeline, 7)
+        controls.addWidget(run_panel, 3)
+        controls.addWidget(pipeline, 8)
         layout.addLayout(controls)
         return page
+
+    def _collect_event_conditions(self):
+        values = {key: editor.text().strip() for key, editor in self.event_condition_inputs.items()}
+        conditions = {}
+        if values["event_purpose"]:
+            conditions["event_purpose"] = values["event_purpose"]
+        for key in ("participant_min", "participant_max", "budget_min", "budget_max"):
+            digits = re.sub(r"[^0-9]", "", values[key])
+            if digits and int(digits) > 0:
+                conditions[key] = int(digits)
+        for key in ("event_start", "event_end"):
+            if values[key]:
+                conditions[key] = values[key]
+        return conditions
 
     def _build_approval_workspace(self):
         page = QWidget()
         page.setObjectName("approval-workspace")
-        layout = QHBoxLayout(page)
+        layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(13)
 
-        insight_card = self._card()
-        insight_card.setObjectName("briefing-snapshot-card")
+        scroll = QScrollArea()
+        scroll.setObjectName("approval-dashboard-scroll")
+        scroll.setWidgetResizable(True)
+        body = QWidget()
+        body_layout = QVBoxLayout(body)
+        body_layout.setContentsMargins(0, 0, 0, 0)
+        body_layout.setSpacing(12)
+
+        insight_card = self._card(name="briefing-snapshot-card")
         insight_layout = QVBoxLayout(insight_card)
-        insight_layout.setContentsMargins(22, 20, 22, 20)
-        title = QLabel("브리핑 스냅샷과 승인")
+        insight_layout.setContentsMargins(20, 16, 20, 16)
+        header = QHBoxLayout()
+        header_copy = QVBoxLayout()
+        title = QLabel("승인 검토 대시보드")
         title.setProperty("class", "section-title")
-        insight_layout.addWidget(title)
-        approval_helper = QLabel("근거와 수요 범위를 확인한 담당자가 별도로 승인해야 기획서를 생성할 수 있습니다.")
+        approval_helper = QLabel("수집 자료·수요 범위·운영 정원·근거 상태를 함께 확인한 뒤 승인하세요.")
         approval_helper.setWordWrap(True)
         approval_helper.setProperty("class", "muted")
-        insight_layout.addWidget(approval_helper)
+        header_copy.addWidget(title)
+        header_copy.addWidget(approval_helper)
+        header.addLayout(header_copy, 1)
+        self.approval_condition_summary = QLabel("행사 조건 정보 없음")
+        self.approval_condition_summary.setWordWrap(True)
+        self.approval_condition_summary.setStyleSheet(
+            f"background:{GREEN_SOFT};color:{GREEN_DARK};padding:8px 11px;border-radius:8px;font-size:10px;font-weight:700;"
+        )
+        header.addWidget(self.approval_condition_summary, 1)
+        insight_layout.addLayout(header)
         self.snapshot_title = QLabel("브리핑 없음")
         self.snapshot_title.setWordWrap(True)
-        self.snapshot_title.setStyleSheet(f"font-size:17px;font-weight:800;color:{INK};")
+        self.snapshot_title.setStyleSheet(f"font-size:15px;font-weight:800;color:{INK};")
         insight_layout.addWidget(self.snapshot_title)
         self.snapshot_summary = QLabel("브리핑을 실행하면 핵심 지표와 수요 범위가 표시됩니다.")
         self.snapshot_summary.setWordWrap(True)
         self.snapshot_summary.setProperty("class", "muted")
         insight_layout.addWidget(self.snapshot_summary)
-        self.orchestrator_chart = QChartView(self._new_demand_chart(compact=True))
-        self.orchestrator_chart.setRenderHint(QPainter.Antialiasing)
-        self.orchestrator_chart.setMinimumHeight(280)
-        insight_layout.addWidget(self.orchestrator_chart, 1)
+        body_layout.addWidget(insight_card)
+
+        kpis = QHBoxLayout()
+        self.approval_kpi_news = KpiCard("수집 뉴스", "fa5s.newspaper")
+        self.approval_kpi_festivals = KpiCard("공공 축제·행사", "fa5s.map-marked-alt")
+        self.approval_kpi_actuals = KpiCard("실제 참여 근거", "fa5s.clipboard-check", AMBER)
+        self.approval_kpi_capacity = KpiCard("검토 운영 정원", "fa5s.users", "#405875", priority="primary")
+        for card in (
+            self.approval_kpi_capacity,
+            self.approval_kpi_actuals,
+            self.approval_kpi_festivals,
+            self.approval_kpi_news,
+        ):
+            kpis.addWidget(card, 1)
+        body_layout.addLayout(kpis)
+
+        # Kept as non-visible state models for the briefing screen and regression checks.
+        self.approval_demand_visual = DemandRangePlot()
+        self.approval_evidence_visual = EvidenceQualityWidget()
+        self.approval_demand_visual.hide()
+        self.approval_evidence_visual.hide()
+
+        recommendation_section = self._card(name="festival-recommendation-section")
+        recommendation_layout = QVBoxLayout(recommendation_section)
+        recommendation_layout.setContentsMargins(20, 18, 20, 18)
+        recommendation_title = QLabel("승인할 축제 복수 선택 · 1~4추천")
+        recommendation_title.setProperty("class", "section-title")
+        recommendation_layout.addWidget(recommendation_title)
+        recommendation_helper = QLabel(
+            "사용자 성향 우선순위, 등록 정보의 완성도, 직접 연결된 기사와 설명 키워드를 함께 비교합니다. "
+            "추천은 승인 대신이 아니며, 승인할 축제를 하나 이상 직접 체크해야 합니다."
+        )
+        recommendation_helper.setWordWrap(True)
+        recommendation_helper.setProperty("class", "muted")
+        recommendation_layout.addWidget(recommendation_helper)
+        recommendation_grid = QGridLayout()
+        recommendation_grid.setHorizontalSpacing(10)
+        recommendation_grid.setVerticalSpacing(10)
+        self.recommendation_group = QButtonGroup(recommendation_section)
+        self.recommendation_group.setExclusive(False)
+        self.recommendation_cards = []
+        self.recommendation_radios = []
+        self.recommendation_name_labels = []
+        self.recommendation_meta_labels = []
+        self.recommendation_reason_labels = []
+        self.current_recommendations = []
+        for index in range(4):
+            card = self._card(name=f"festival-recommendation-{index + 1}")
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(14, 12, 14, 12)
+            radio = QCheckBox(f"{index + 1}추천 · 승인 후보에 포함")
+            radio.setStyleSheet(f"color:{GREEN};font-size:12px;font-weight:900;")
+            self.recommendation_group.addButton(radio, index)
+            radio.clicked.connect(lambda _checked=False, row=index: self._select_recommendation(row))
+            card_layout.addWidget(radio)
+            name_label = QLabel("후보 없음")
+            name_label.setWordWrap(True)
+            name_label.setStyleSheet(f"color:{INK};font-size:15px;font-weight:850;")
+            card_layout.addWidget(name_label)
+            meta_label = QLabel("검색 결과가 부족합니다.")
+            meta_label.setWordWrap(True)
+            meta_label.setProperty("class", "muted")
+            card_layout.addWidget(meta_label)
+            reason_label = QLabel("추가 축제 수집 후 비교할 수 있습니다.")
+            reason_label.setWordWrap(True)
+            reason_label.setStyleSheet(f"background:{GREEN_SOFT};color:{GREEN_DARK};padding:8px;border-radius:7px;font-size:10px;")
+            card_layout.addWidget(reason_label)
+            recommendation_grid.addWidget(card, index // 2, index % 2)
+            self.recommendation_cards.append(card)
+            self.recommendation_radios.append(radio)
+            self.recommendation_name_labels.append(name_label)
+            self.recommendation_meta_labels.append(meta_label)
+            self.recommendation_reason_labels.append(reason_label)
+        recommendation_layout.addLayout(recommendation_grid)
+        selected_heading = QLabel("선택한 축제 근거 원문 · 기사·공문·공지")
+        selected_heading.setProperty("class", "section-title")
+        recommendation_layout.addWidget(selected_heading)
+        self.selected_festival_report = QTextBrowser()
+        self.selected_festival_report.setObjectName("selected-festival-report")
+        self.selected_festival_report.setOpenExternalLinks(True)
+        self.selected_festival_report.setMinimumHeight(150)
+        self.selected_festival_report.setMaximumHeight(230)
+        self.selected_festival_report.setHtml(f'<p style="color:{MUTED};">위 추천 후보 중 승인할 축제를 선택해 주세요.</p>')
+        recommendation_layout.addWidget(self.selected_festival_report)
+        body_layout.addWidget(recommendation_section)
+
+        tables = QHBoxLayout()
+        self.approval_news_table = self._table(("뉴스 제목", "출처"))
+        self.other_results_table = self._table(("기타 검색 축제", "장소", "기간"))
+        self.other_results_table.setObjectName("other-search-results")
+        self.other_results_table.cellClicked.connect(self._other_result_clicked)
+        self.approval_festival_table = self._table(("행사명", "장소", "기준일"))
+        self.approval_festival_table.hide()
+        self.approval_news_table.setMinimumHeight(180)
+        self.other_results_table.setMinimumHeight(180)
+        tables.addWidget(self._table_card("그 외 수집 뉴스·검색 근거", self.approval_news_table), 1)
+        tables.addWidget(self._table_card("그 외 검색한 축제", self.other_results_table), 1)
+        body_layout.addLayout(tables)
+        scroll.setWidget(body)
+        layout.addWidget(scroll, 1)
+
+        footer = self._card(name="approval-action-bar")
+        footer_layout = QHBoxLayout(footer)
+        footer_layout.setContentsMargins(16, 10, 12, 10)
         self.approval_status = QLabel("검토 대기")
         self.approval_status.setWordWrap(True)
         self.approval_status.setStyleSheet(
             f"background:{GREEN_SOFT};color:{GREEN};padding:10px 13px;border-radius:8px;font-weight:750;"
         )
-        insight_layout.addWidget(self.approval_status)
-        actions = QHBoxLayout()
-        self.approve_button = QPushButton("현재 브리핑 승인")
+        footer_layout.addWidget(self.approval_status, 1)
+        self.approve_button = QPushButton("선택한 축제 일괄 승인")
         self.approve_button.clicked.connect(self.approve_current)
         self.create_plan_button = QPushButton("승인 근거로 기획서 생성")
         self.create_plan_button.setObjectName("primary-button")
         self.create_plan_button.clicked.connect(self.create_plan)
-        actions.addWidget(self.approve_button)
-        actions.addWidget(self.create_plan_button)
-        insight_layout.addLayout(actions)
-        layout.addWidget(insight_card, 1)
+        footer_layout.addWidget(self.approve_button)
+        footer_layout.addWidget(self.create_plan_button)
+        layout.addWidget(footer)
         return page
 
     def _build_briefing_workspace(self):
@@ -961,6 +1178,289 @@ class FourSightDesktopWindow(QMainWindow):
         layout.addWidget(plan_card, 5)
         return page
 
+    def _build_team_roles_workspace(self):
+        page = QWidget()
+        page.setObjectName("team-roles-workspace")
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(10)
+
+        toolbar = self._card(name="team-roles-toolbar")
+        toolbar_layout = QHBoxLayout(toolbar)
+        toolbar_layout.setContentsMargins(16, 10, 16, 10)
+        heading = QLabel("전체 역할분담도")
+        heading.setStyleSheet(f"font-size:15px;font-weight:800;color:{INK};")
+        note = QLabel("앱 화면 안에서 역할·프로세스·모듈 책임을 바로 확인합니다.")
+        note.setProperty("class", "muted")
+        toolbar_layout.addWidget(heading)
+        toolbar_layout.addWidget(note)
+        toolbar_layout.addStretch()
+        pdf_button = QPushButton("PDF 다운로드")
+        pdf_button.setObjectName("team-role-pdf-button")
+        pdf_button.setIcon(qta.icon("fa5s.file-pdf", color="white"))
+        pdf_button.setProperty("class", "primary")
+        pdf_button.setStyleSheet(f"background:{GREEN};color:white;border:none;")
+        pdf_button.clicked.connect(lambda: self._open_team_role_map(QUrl("team-role://pdf")))
+        toolbar_layout.addWidget(pdf_button)
+        layout.addWidget(toolbar)
+
+        self.team_role_web_view = QWebEngineView()
+        self.team_role_web_view.setObjectName("team-role-map-view")
+        self.team_role_web_view.setUrl(QUrl.fromLocalFile(str(self.team_role_map_path)))
+        layout.addWidget(self.team_role_web_view, 1)
+        return page
+
+    def _build_persona_settings_workspace(self):
+        page = QWidget()
+        page.setObjectName("persona-settings-workspace")
+        page_layout = QVBoxLayout(page)
+        page_layout.setContentsMargins(0, 0, 0, 0)
+        page_layout.setSpacing(12)
+
+        self.master_data_tabs = LeftTabWidget()
+        self.master_data_tabs.setObjectName("master-data-tabs")
+        self.master_data_tabs.setStyleSheet(
+            f"QTabBar#master-data-tab-bar{{background:transparent;border:none;}}"
+            f"QTabBar#master-data-tab-bar::tab{{min-height:42px;padding:0 20px;margin-right:4px;background:transparent;color:{MUTED};border:none;border-bottom:3px solid transparent;font-size:13px;font-weight:800;}}"
+            f"QTabBar#master-data-tab-bar::tab:hover{{color:{INK};background:#F7EEE8;}}"
+            f"QTabBar#master-data-tab-bar::tab:selected{{color:{GREEN};background:{SURFACE};border-bottom:3px solid {GREEN};}}"
+            f"QStackedWidget#master-data-tab-content{{border-top:1px solid {BORDER};background:transparent;}}"
+        )
+        self.master_data_tabs.addTab(self._build_user_preference_tab(), "사용자 설정")
+        persona_tab = QWidget()
+        persona_layout = QVBoxLayout(persona_tab)
+        persona_layout.setContentsMargins(0, 10, 0, 0)
+        persona_layout.setSpacing(12)
+
+        notice = QLabel(
+            "네 에이전트가 같은 기획안을 검토할 때 사용하는 질문·근거·분석 단계·판단 기준입니다. "
+            "저장한 변경사항은 다음 브리핑 조회부터 적용됩니다."
+        )
+        notice.setWordWrap(True)
+        notice.setStyleSheet(
+            f"background:{GREEN_SOFT};color:{GREEN_DARK};border:1px solid {BORDER};"
+            "padding:11px 14px;border-radius:9px;font-weight:700;"
+        )
+        persona_layout.addWidget(notice)
+
+        scroll = QScrollArea()
+        scroll.setObjectName("persona-settings-scroll")
+        scroll.setWidgetResizable(True)
+        body = QWidget()
+        grid = QGridLayout(body)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(12)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        self.persona_editors = {}
+        field_labels = (
+            ("title", "이름"),
+            ("type", "역할 유형"),
+            ("thinking", "사고 방식"),
+            ("question", "핵심 질문"),
+            ("evidence", "근거자료"),
+            ("steps", "분석 단계 4개"),
+            ("criterion", "판단 기준"),
+            ("preference", "선호 방향"),
+            ("check", "검증 질문"),
+        )
+        for index, definition in enumerate(self.runtime.service.get_persona_definitions()):
+            card = self._card(name=f"persona-settings-{definition['id']}")
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(16, 14, 16, 16)
+            heading = QLabel(f"{index + 1:02d} · {definition['title']}  {definition['type']}")
+            heading.setStyleSheet(f"font-size:17px;font-weight:800;color:{definition['accent']};")
+            card_layout.addWidget(heading)
+            form = QFormLayout()
+            form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+            form.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            form.setHorizontalSpacing(10)
+            form.setVerticalSpacing(7)
+            editors = {"id": definition["id"]}
+            for field, label_text in field_labels:
+                if field == "steps":
+                    editor = QTextEdit()
+                    editor.setPlainText("\n".join(definition[field]))
+                    editor.setFixedHeight(72)
+                else:
+                    editor = QLineEdit()
+                    editor.setText(definition[field])
+                editor.setObjectName(f"persona-{definition['id']}-{field}")
+                label = QLabel(label_text)
+                label.setStyleSheet(f"color:{MUTED};font-size:10px;font-weight:700;")
+                form.addRow(label, editor)
+                editors[field] = editor
+            card_layout.addLayout(form)
+            self.persona_editors[definition["id"]] = editors
+            grid.addWidget(card, index // 2, index % 2)
+        scroll.setWidget(body)
+        persona_layout.addWidget(scroll, 1)
+
+        actions = QHBoxLayout()
+        self.persona_settings_status = QLabel("저장된 기준정보를 불러왔습니다.")
+        self.persona_settings_status.setStyleSheet(f"color:{MUTED};font-size:11px;")
+        actions.addWidget(self.persona_settings_status, 1)
+        reset_button = QPushButton("기본값 불러오기")
+        reset_button.setIcon(qta.icon("fa5s.undo", color=INK))
+        reset_button.clicked.connect(self._reset_persona_settings_form)
+        save_button = QPushButton("기준정보 저장")
+        save_button.setObjectName("primary-button")
+        save_button.setIcon(qta.icon("fa5s.save", color="white"))
+        save_button.clicked.connect(self._save_persona_settings)
+        actions.addWidget(reset_button)
+        actions.addWidget(save_button)
+        persona_layout.addLayout(actions)
+        self.master_data_tabs.addTab(persona_tab, "페르소나 설정")
+        page_layout.addWidget(self.master_data_tabs, 1)
+        return page
+
+    def _build_user_preference_tab(self):
+        tab = QWidget()
+        layout = QHBoxLayout(tab)
+        layout.setContentsMargins(0, 10, 0, 0)
+        layout.setSpacing(12)
+
+        scroll = QScrollArea()
+        scroll.setObjectName("user-preference-scroll")
+        scroll.setWidgetResizable(True)
+        body = QWidget()
+        grid = QGridLayout(body)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(12)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+        self.preference_button_groups = []
+        self.preference_buttons = {}
+        profile = self.runtime.service.get_user_preference_profile()
+        saved_answers = profile.get("answers") or []
+        for index, question in enumerate(USER_PREFERENCE_QUESTIONS):
+            card = self._card(name=f"preference-question-{question['id']}")
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(16, 14, 16, 14)
+            question_label = QLabel(f"{index + 1}. {question['text']}")
+            question_label.setWordWrap(True)
+            question_label.setStyleSheet(f"font-size:13px;font-weight:800;color:{INK};")
+            card_layout.addWidget(question_label)
+            group = QButtonGroup(card)
+            group.setExclusive(False)
+            self.preference_button_groups.append(group)
+            for option in question["options"]:
+                button = QCheckBox(option["text"])
+                button.setProperty("persona-id", option["persona_id"])
+                button.setStyleSheet(f"color:{INK};font-size:11px;padding:2px;")
+                group.addButton(button)
+                card_layout.addWidget(button)
+                self.preference_buttons[(index, option["persona_id"])] = button
+                saved = saved_answers[index] if index < len(saved_answers) else []
+                saved = saved if isinstance(saved, list) else [saved]
+                if option["persona_id"] in saved:
+                    button.setChecked(True)
+            grid.addWidget(card, index // 2, index % 2)
+        scroll.setWidget(body)
+        layout.addWidget(scroll, 3)
+
+        result_card = self._card(name="preference-ranking-card")
+        result_card.setMinimumWidth(255)
+        result_card.setMaximumWidth(310)
+        result_layout = QVBoxLayout(result_card)
+        result_layout.setContentsMargins(18, 18, 18, 18)
+        heading = QLabel("기획 성향 우선순위")
+        heading.setStyleSheet(f"font-size:17px;font-weight:800;color:{INK};")
+        result_layout.addWidget(heading)
+        helper = QLabel("질문마다 여러 답을 체크할 수 있습니다. 선택 횟수로 순위를 계산하며 동점이면 뒤쪽 질문의 선택을 우선합니다.")
+        helper.setWordWrap(True)
+        helper.setProperty("class", "muted")
+        result_layout.addWidget(helper)
+        self.preference_ranking_labels = []
+        for rank in range(1, 5):
+            label = QLabel(f"{rank}순위 · 진단 전")
+            label.setWordWrap(True)
+            label.setStyleSheet(
+                f"background:{GREEN_SOFT};color:{GREEN_DARK};padding:10px;border-radius:8px;font-weight:800;"
+            )
+            result_layout.addWidget(label)
+            self.preference_ranking_labels.append(label)
+        result_layout.addStretch()
+        self.preference_settings_status = QLabel("6개 질문에 답한 뒤 결과를 적용하세요.")
+        self.preference_settings_status.setWordWrap(True)
+        self.preference_settings_status.setProperty("class", "muted")
+        result_layout.addWidget(self.preference_settings_status)
+        apply_button = QPushButton("진단 결과 적용")
+        apply_button.setObjectName("preference-apply-button")
+        apply_button.setIcon(qta.icon("fa5s.check", color="white"))
+        apply_button.setStyleSheet(f"background:{GREEN};color:white;border:none;")
+        apply_button.clicked.connect(self._save_user_preference_settings)
+        result_layout.addWidget(apply_button)
+        layout.addWidget(result_card, 1)
+        self._render_user_preference_ranking(profile)
+        return tab
+
+    def _render_user_preference_ranking(self, profile):
+        definitions = {item["id"]: item for item in self.runtime.service.get_persona_definitions()}
+        for index, ranking in enumerate(profile["ranking"]):
+            definition = definitions[ranking["persona_id"]]
+            score = f" · {ranking['score']}점" if profile.get("completed") else ""
+            self.preference_ranking_labels[index].setText(
+                f"{index + 1}순위 · {definition['title']} ({definition['type']}){score}"
+            )
+
+    def _save_user_preference_settings(self):
+        answers = []
+        for group in self.preference_button_groups:
+            selected = [
+                button.property("persona-id")
+                for button in group.buttons()
+                if button.isChecked()
+            ]
+            if not selected:
+                self.preference_settings_status.setText("저장 실패 · 6개 질문에 모두 답해 주세요.")
+                self.preference_settings_status.setStyleSheet("color:#A52819;font-size:11px;font-weight:800;")
+                return
+            answers.append(selected)
+        profile = self.runtime.service.save_user_preference_answers(answers)
+        self._render_user_preference_ranking(profile)
+        self.preference_settings_status.setText("저장 완료 · 다음 브리핑과 추천부터 우선순위를 적용합니다.")
+        self.preference_settings_status.setStyleSheet(f"color:{GREEN};font-size:11px;font-weight:800;")
+        self.refresh_state()
+
+    def _persona_settings_from_form(self):
+        by_id = {item["id"]: item for item in self.runtime.service.get_persona_definitions()}
+        result = []
+        for persona_id, editors in self.persona_editors.items():
+            item = dict(by_id[persona_id])
+            for field, editor in editors.items():
+                if field == "id":
+                    continue
+                text = editor.toPlainText().strip() if isinstance(editor, QTextEdit) else editor.text().strip()
+                item[field] = [part.strip() for part in text.splitlines()] if field == "steps" else text
+            result.append(item)
+        return result
+
+    def _save_persona_settings(self):
+        try:
+            self.runtime.service.save_persona_definitions(self._persona_settings_from_form())
+        except ValueError as error:
+            self.persona_settings_status.setText(f"저장 실패 · {error}")
+            self.persona_settings_status.setStyleSheet("color:#A52819;font-size:11px;font-weight:800;")
+            return
+        self.persona_settings_status.setText("저장 완료 · 다음 브리핑 조회부터 적용됩니다.")
+        self.persona_settings_status.setStyleSheet(f"color:{GREEN};font-size:11px;font-weight:800;")
+
+    def _reset_persona_settings_form(self):
+        for definition in default_persona_definitions():
+            editors = self.persona_editors[definition["id"]]
+            for field, editor in editors.items():
+                if field == "id":
+                    continue
+                if isinstance(editor, QTextEdit):
+                    editor.setPlainText("\n".join(definition[field]))
+                else:
+                    editor.setText(definition[field])
+        self.persona_settings_status.setText("기본값을 불러왔습니다. 저장 버튼을 눌러 적용하세요.")
+        self.persona_settings_status.setStyleSheet(f"color:{MUTED};font-size:11px;")
+
     def _table(self, headers):
         table = QTableWidget(0, len(headers))
         table.setHorizontalHeaderLabels(headers)
@@ -981,40 +1481,6 @@ class FourSightDesktopWindow(QMainWindow):
         layout.addWidget(table)
         return card
 
-    def _new_demand_chart(self, compact: bool = False):
-        self.demand_series = getattr(self, "demand_series", QBarSeries())
-        if not compact:
-            self.demand_series = QBarSeries()
-        series = QBarSeries()
-        chart = QChart()
-        chart.addSeries(series)
-        categories = QBarCategoryAxis()
-        categories.append(["최소", "기준", "최대", "정원"])
-        values = QValueAxis()
-        values.setRange(0, 100)
-        values.setLabelFormat("%d명")
-        chart.addAxis(categories, Qt.AlignBottom)
-        chart.addAxis(values, Qt.AlignLeft)
-        series.attachAxis(categories)
-        series.attachAxis(values)
-        chart.legend().setVisible(False)
-        chart.setBackgroundVisible(False)
-        chart.setMargins(QMargins(0, 0, 0, 0))
-        if not compact:
-            self.demand_series = series
-        else:
-            self.snapshot_demand_series = series
-        return chart
-
-    def _set_demand_series(self, series: QBarSeries, values):
-        series.clear()
-        bar = QBarSet("참여자")
-        bar.setColor(QColor(GREEN))
-        bar.append([float(value) for value in values])
-        series.append(bar)
-        axes = series.chart().axes(Qt.Vertical)
-        if axes:
-            axes[0].setRange(0, max(100, max(values) + 10))
 
     def _append_message(self, role: str, text: str):
         label = QLabel(text)
@@ -1059,15 +1525,19 @@ class FourSightDesktopWindow(QMainWindow):
             icon.setFixedSize(34, 34)
             icon.setAlignment(Qt.AlignCenter)
             icon.setStyleSheet(f"background:{persona['accent']};border-radius:9px;")
-            title = QLabel(f"{persona['title']} · {persona['english']}")
+            title = QLabel(f"{persona.get('rank', index + 1)}순위 · {persona['title']} · {persona['type']}")
             title.setStyleSheet(f"font-size:13px;font-weight:800;color:{INK};")
             header.addWidget(icon)
             header.addWidget(title, 1)
             card_layout.addLayout(header)
-            focus = QLabel(persona["focus"])
+            focus = QLabel(f"{persona['thinking']} · {persona['criterion']}")
             focus.setWordWrap(True)
             focus.setStyleSheet(f"font-size:10px;font-weight:700;color:{persona['accent']};")
             card_layout.addWidget(focus)
+            question = QLabel(persona["question"])
+            question.setWordWrap(True)
+            question.setStyleSheet(f"font-size:10px;font-weight:700;color:{INK};")
+            card_layout.addWidget(question)
             answer = QLabel(persona["answer"])
             answer.setWordWrap(True)
             answer.setStyleSheet(f"font-size:11px;line-height:1.45;color:{MUTED};")
@@ -1075,6 +1545,175 @@ class FourSightDesktopWindow(QMainWindow):
             grid.addWidget(card, index // 2, index % 2)
         self.chat_messages.addWidget(panel)
         return panel
+
+    def _render_approval_recommendations(self, briefing):
+        payload = briefing.get("payload", {})
+        ranked = rank_festival_recommendations(
+            payload.get("festivals") or [],
+            payload.get("news") or [],
+            self.runtime.service.get_user_preference_profile(),
+        )
+        self.current_recommendations = ranked["recommended"]
+        self.current_other_recommendations = ranked["other_results"]
+        selected_names = payload.get("selected_festival_names") or []
+        if not selected_names and payload.get("selected_festival_name"):
+            selected_names = [payload["selected_festival_name"]]
+        self._syncing_recommendation_selection = True
+        for checkbox in self.recommendation_radios:
+            checkbox.setChecked(False)
+        for index in range(4):
+            if index < len(self.current_recommendations):
+                item = self.current_recommendations[index]
+                festival = item["festival"]
+                start = festival.get("start_date") or "기간 미정"
+                end = festival.get("end_date") or ""
+                period = f"{start} ~ {end}" if end else start
+                location = festival.get("venue") or festival.get("address") or "장소 정보 없음"
+                self.recommendation_name_labels[index].setText(festival.get("name") or "이름 없는 축제")
+                self.recommendation_meta_labels[index].setText(f"{period} · {location}")
+                self.recommendation_reason_labels[index].setText(item["reason"])
+                self.recommendation_radios[index].setEnabled(briefing.get("status") == "pending")
+                self.recommendation_radios[index].setChecked(festival.get("name") in selected_names)
+            else:
+                self.recommendation_name_labels[index].setText("후보 없음")
+                self.recommendation_meta_labels[index].setText("검색 결과가 부족합니다.")
+                self.recommendation_reason_labels[index].setText("추가 축제 수집 후 비교할 수 있습니다.")
+                self.recommendation_radios[index].setEnabled(False)
+        self.other_results_table.setRowCount(len(self.current_other_recommendations))
+        self.other_recommendation_checks = []
+        for row, item in enumerate(self.current_other_recommendations):
+            festival = item["festival"]
+            name = str(festival.get("name") or "이름 없는 축제")
+            checkbox = QCheckBox(name)
+            checkbox.setChecked(name in selected_names)
+            checkbox.setEnabled(briefing.get("status") == "pending")
+            checkbox.toggled.connect(self._select_other_recommendation)
+            self.other_results_table.setCellWidget(row, 0, checkbox)
+            self.other_results_table.setItem(
+                row, 1, QTableWidgetItem(str(festival.get("venue") or festival.get("address") or "정보 없음"))
+            )
+            start = festival.get("start_date") or "미정"
+            end = festival.get("end_date") or "미정"
+            self.other_results_table.setItem(row, 2, QTableWidgetItem(f"{start} ~ {end}"))
+            self.other_recommendation_checks.append(checkbox)
+        self._syncing_recommendation_selection = False
+        selected_items = [
+            item
+            for item in self.current_recommendations + self.current_other_recommendations
+            if item["festival"].get("name") in selected_names
+        ]
+        if selected_items:
+            self._render_selected_festival_report(selected_items, payload.get("news") or [])
+        else:
+            self.selected_festival_report.setHtml(
+                f'<p style="color:{MUTED};">추천 후보나 그 외 검색 결과에서 승인할 축제를 체크해 주세요.</p>'
+            )
+
+    def _select_recommendation(self, _index):
+        if getattr(self, "_syncing_recommendation_selection", False):
+            return
+        self._persist_recommendation_selection()
+
+    def _select_other_recommendation(self, _checked=False):
+        if getattr(self, "_syncing_recommendation_selection", False):
+            return
+        self._persist_recommendation_selection()
+
+    def _other_result_clicked(self, row, _column):
+        checks = getattr(self, "other_recommendation_checks", [])
+        if 0 <= row < len(checks):
+            if checks[row].isEnabled() and not checks[row].isChecked():
+                checks[row].setChecked(True)
+            elif checks[row].isChecked():
+                self._persist_recommendation_selection()
+
+    def _persist_recommendation_selection(self):
+        if not self.current_briefing:
+            return
+        selected_names = [
+            item["festival"].get("name")
+            for index, item in enumerate(self.current_recommendations)
+            if index < len(self.recommendation_radios) and self.recommendation_radios[index].isChecked()
+        ]
+        selected_names.extend(
+            item["festival"].get("name")
+            for index, item in enumerate(getattr(self, "current_other_recommendations", []))
+            if index < len(getattr(self, "other_recommendation_checks", []))
+            and self.other_recommendation_checks[index].isChecked()
+        )
+        selected_names = [name for name in selected_names if name]
+        try:
+            self.current_briefing = self.runtime.service.set_briefing_festival_selection(
+                self.current_briefing["id"], selected_names
+            )
+        except ValueError as error:
+            self.approval_status.setText(f"선택 실패 · {error}")
+            return
+        all_items = self.current_recommendations + getattr(self, "current_other_recommendations", [])
+        selected_items = [item for item in all_items if item["festival"].get("name") in selected_names]
+        if selected_items:
+            self._render_selected_festival_report(
+                selected_items, self.current_briefing.get("payload", {}).get("news") or []
+            )
+            self.approval_status.setText(
+                f"{len(selected_items)}개 선택 완료 · 연결된 기사·공문·공지 원문을 확인한 뒤 승인하세요"
+            )
+        else:
+            self.selected_festival_report.setHtml(
+                f'<p style="color:{MUTED};">추천 후보나 그 외 검색 결과에서 승인할 축제를 체크해 주세요.</p>'
+            )
+            self.approval_status.setText("축제 선택 필요 · 하나 이상 체크해 주세요")
+        self.approve_button.setEnabled(bool(selected_items))
+
+    def _render_selected_festival_report(self, items, news):
+        sections = []
+        for item in items:
+            festival = item["festival"]
+            name = str(festival.get("name") or "이름 없는 축제")
+            start = festival.get("start_date") or "미정"
+            end = festival.get("end_date") or "미정"
+            venue = festival.get("venue") or festival.get("address") or "정보 없음"
+            organizer = festival.get("organizer") or "정보 없음"
+            description = festival.get("description") or "정보 없음"
+            sources = []
+            source_url = str(festival.get("source_url") or "")
+            if source_url.startswith(("https://", "http://")):
+                sources.append(
+                    f'<li><a href="{escape(source_url)}">공식 공지·공문·안내 원문 열기</a></li>'
+                )
+            for document in festival.get("documents") or []:
+                document_url = str(document.get("url") or document.get("link") or "")
+                if document_url.startswith(("https://", "http://")):
+                    document_title = escape(str(document.get("title") or document.get("type") or "관련 원문"))
+                    sources.append(f'<li><a href="{escape(document_url)}">{document_title}</a></li>')
+            related_rows = []
+            for article in news:
+                related = article.get("related_festivals") or []
+                if isinstance(related, str):
+                    related = [related]
+                normalized_name = name.replace(" ", "")
+                normalized_title = str(article.get("title") or "").replace(" ", "")
+                if name not in related and normalized_name not in normalized_title:
+                    continue
+                title = escape(str(article.get("title") or "제목 없는 자료"))
+                link = str(article.get("link") or article.get("url") or "")
+                kind = escape(str(article.get("document_type") or article.get("type") or "기사"))
+                headline = f'<a href="{escape(link)}">{title}</a>' if link.startswith(("https://", "http://")) else title
+                related_rows.append(
+                    f"<li><b>{kind}</b> · {headline} · {escape(str(article.get('source') or '출처 정보 없음'))}</li>"
+                )
+            sources_html = "".join(sources) or "<li>공식 원문 URL 정보 없음</li>"
+            related_html = "".join(related_rows) or "<li>직접 연결된 기사·공문·공지 없음</li>"
+            sections.append(
+                f"<h3>{escape(name)}</h3>"
+                f"<p><b>기간</b> {escape(str(start))} ~ {escape(str(end))}<br>"
+                f"<b>장소</b> {escape(str(venue))}<br><b>주최</b> {escape(str(organizer))}<br>"
+                f"<b>내용</b> {escape(str(description))}</p>"
+                f"<p><b>추천 근거</b> {escape(item['reason'])}</p>"
+                f"<p><b>공식 공문·공지·안내</b></p><ul>{sources_html}</ul>"
+                f"<p><b>관련 기사·수집 원문</b></p><ul>{related_html}</ul>"
+            )
+        self.selected_festival_report.setHtml("<hr>".join(sections))
 
     def submit_chat(self):
         message = self.chat_input.text().strip()
@@ -1110,47 +1749,41 @@ class FourSightDesktopWindow(QMainWindow):
         demand_range = forecast.get("range") or [0, 0]
         point = forecast.get("point", 0)
         capacity = forecast.get("capacity", 0)
-        self.kpi_news.value_label.setText(str(len(news)))
-        self.kpi_festivals.value_label.setText(str(len(festivals)))
-        self.kpi_demand.value_label.setText(f"{demand_range[0]}–{demand_range[1]}명" if forecast.get("status") == "estimated" else "보류")
-        self.kpi_capacity.value_label.setText(f"{capacity}명" if capacity else "–")
-        self.briefing_context_title.setText(f"브리핑 #{briefing['id']} · {briefing['title']}")
-        mode_label = "시연용 번들 데이터" if is_demo else "수집 데이터"
-        collected_at = briefing.get("created_at") or payload.get("collected_at") or "기준 시각 정보 없음"
-        self.briefing_context_meta.setText(f"{mode_label} · {collected_at}")
-        self.briefing_context_status.setText("승인 완료" if briefing.get("status") == "approved" else "검토 대기")
-        self.snapshot_title.setText(f"#{briefing['id']} · {briefing['title']}")
-        self.snapshot_summary.setText(briefing["summary"])
         analogs = payload.get("analogs", [])
         usable_analogs = usable_program_analogs(analogs)
         actual_values = [item["program_attendance"] for item in usable_analogs]
         values = [demand_range[0], point, demand_range[1], capacity]
-        self.demand_visual.set_values(*values, actual_values=actual_values)
-        self._set_demand_series(self.snapshot_demand_series, values)
-        self.evidence_visual.set_counts(len(news), len(festivals), len(usable_analogs))
+
         request = payload.get("request", {})
-        sessions = int(request.get("sessions") or 0)
-        per_session = int(request.get("capacity_per_session") or 0)
-        if forecast.get("status") == "estimated":
-            if capacity and demand_range[1] >= capacity:
-                self.demand_decision_label.setText("정원 상단 도달")
-                self.demand_decision_detail.setText("예약 상한·현장 대기 통제 필요")
-                self.demand_chart_status.setText(f"운영 판단 · 예측 상단 {demand_range[1]}명 / 정원 {capacity}명 · 추가 예약 통제")
-            else:
-                self.demand_decision_label.setText("정원 내 운영 가능")
-                self.demand_decision_detail.setText(f"예측 상단 {demand_range[1]}명 · 정원 {capacity}명")
-                self.demand_chart_status.setText(f"운영 판단 · 예측 범위 {demand_range[0]}–{demand_range[1]}명 / 정원 {capacity}명")
-        else:
-            self.demand_decision_label.setText("수요 산정 보류")
-            self.demand_decision_detail.setText("프로그램 실제 참여 기록 필요")
-            self.demand_chart_status.setText("수요 판단 보류 · 프로그램 실제 참여 기록을 확보하세요")
-        self.operation_scale_value.setText(f"{per_session}명 × {sessions}회" if per_session and sessions else "운영 규모 미정")
-        self.operation_scale_detail.setText(f"승인 정원 {capacity}명" if capacity else "정원 설정 필요")
-        self.evidence_readiness_value.setText(f"실제 참여 {len(usable_analogs)}건")
-        self.evidence_readiness_detail.setText(f"뉴스 {len(news)} · 공공행사 {len(festivals)}")
-        self._populate_news(news)
-        self._populate_festivals(festivals)
+        self.approval_kpi_news.value_label.setText(str(len(news)))
+        self.approval_kpi_festivals.value_label.setText(str(len(festivals)))
+        self.approval_kpi_actuals.value_label.setText(str(len(usable_analogs)))
+        self.approval_kpi_capacity.value_label.setText(f"{capacity}명" if capacity else "미정")
+        self.approval_demand_visual.set_values(*values, actual_values=actual_values)
+        self.approval_evidence_visual.set_counts(len(news), len(festivals), len(usable_analogs))
+        purpose = request.get("event_purpose") or request.get("theme") or "미정"
+        participant_min = request.get("participant_min")
+        participant_max = request.get("participant_max")
+        participant_text = (
+            f"{participant_min:,}~{participant_max:,}명"
+            if participant_min is not None and participant_max is not None
+            else (f"정원 {capacity:,}명" if capacity else "미정")
+        )
+        budget_min = request.get("budget_min")
+        budget_max = request.get("budget_max")
+        budget_text = (
+            f"{budget_min:,}~{budget_max:,}원"
+            if budget_min is not None and budget_max is not None
+            else (f"{int(request['budget']):,}원" if request.get("budget") is not None else "미정")
+        )
+        period_text = request.get("event_period") or "미정"
+        self.approval_condition_summary.setText(
+            f"목적 · {purpose}\n참여인원 · {participant_text}\n예산 · {budget_text}\n기간 · {period_text}"
+        )
+        self._populate_news(news, self.approval_news_table)
+        self._populate_festivals(festivals, self.approval_festival_table)
         self.calendar_news = list(news)
+        self._render_approval_recommendations(briefing)
         self.calendar_widget.set_festivals(festivals)
         if festivals:
             self._show_calendar_detail(festivals[0])
@@ -1158,7 +1791,11 @@ class FourSightDesktopWindow(QMainWindow):
             self._reset_calendar_detail()
         approved = briefing.get("status") == "approved"
         self._update_pipeline(approved, has_briefing=True)
-        self.approve_button.setEnabled(not approved)
+        selected_names = payload.get("selected_festival_names") or []
+        if not selected_names and payload.get("selected_festival_name"):
+            selected_names = [payload["selected_festival_name"]]
+        selection_ready = len(festivals) <= 1 or bool(selected_names)
+        self.approve_button.setEnabled(not approved and selection_ready)
         self.create_plan_button.setEnabled(approved)
         if approved:
             approval = f"승인 완료 · {briefing.get('approved_by', '')} · {briefing.get('approved_at', '')}"
@@ -1168,25 +1805,35 @@ class FourSightDesktopWindow(QMainWindow):
             self.plan_gate_status.setText(approval)
         else:
             prefix = "시연용 데이터 · " if is_demo else ""
-            self.approval_status.setText(prefix + "검토 대기 · 담당자 승인이 필요합니다")
+            if len(festivals) > 1 and not selected_names:
+                self.approval_status.setText(prefix + "축제 선택 필요 · 하나 이상 체크해 주세요")
+            else:
+                self.approval_status.setText(prefix + "검토 대기 · 담당자 승인이 필요합니다")
             self.plan_gate_status.setText(prefix + "브리핑 검토 대기 · 승인 전에는 기획서를 생성할 수 없습니다")
         self._populate_plans(plans)
 
     def _clear_state(self):
-        for card in (self.kpi_news, self.kpi_festivals, self.kpi_demand, self.kpi_capacity):
+        self.approval_demand_visual.set_values(0, 0, 0, 0)
+        self.approval_evidence_visual.set_counts(0, 0, 0)
+        for card in (
+            self.approval_kpi_news,
+            self.approval_kpi_festivals,
+            self.approval_kpi_actuals,
+            self.approval_kpi_capacity,
+        ):
             card.value_label.setText("–")
-        self.demand_visual.set_values(0, 0, 0, 0)
-        self.evidence_visual.set_counts(0, 0, 0)
-        self.demand_decision_label.setText("정보 없음")
-        self.demand_decision_detail.setText("브리핑 데이터 필요")
-        self.operation_scale_value.setText("정보 없음")
-        self.operation_scale_detail.setText("브리핑 데이터 필요")
-        self.evidence_readiness_value.setText("정보 없음")
-        self.evidence_readiness_detail.setText("브리핑 데이터 필요")
-        self.demand_chart_status.setText("프로그램 실적을 불러오면 운영 판단이 표시됩니다")
-        self.briefing_context_title.setText("브리핑 없음")
-        self.briefing_context_meta.setText("새 브리핑을 실행하면 수집 기준과 상태가 표시됩니다.")
-        self.briefing_context_status.setText("대기")
+        self.approval_condition_summary.setText("행사 조건 정보 없음")
+        self._populate_news([], self.approval_news_table)
+        self._populate_festivals([], self.approval_festival_table)
+        self._populate_festivals([], self.other_results_table)
+        self.current_recommendations = []
+        for index in range(4):
+            self.recommendation_name_labels[index].setText("후보 없음")
+            self.recommendation_meta_labels[index].setText("검색 결과가 부족합니다.")
+            self.recommendation_reason_labels[index].setText("추가 축제 수집 후 비교할 수 있습니다.")
+            self.recommendation_radios[index].setEnabled(False)
+        self.selected_festival_report.setHtml(f'<p style="color:{MUTED};">브리핑을 먼저 생성해 주세요.</p>')
+
         self._update_pipeline(False, has_briefing=False)
         self.approve_button.setEnabled(False)
         self.create_plan_button.setEnabled(False)
@@ -1296,18 +1943,23 @@ class FourSightDesktopWindow(QMainWindow):
         if plan:
             self.plan_text.setHtml(self._render_plan_report_html(plan))
 
-    def _populate_news(self, rows):
-        self.news_table.setRowCount(len(rows))
+    def _populate_news(self, rows, table=None):
+        table = table or self.news_table
+        table.setRowCount(len(rows))
         for row, item in enumerate(rows):
-            self.news_table.setItem(row, 0, QTableWidgetItem(item.get("title", "")))
-            self.news_table.setItem(row, 1, QTableWidgetItem(item.get("source", "")))
+            table.setItem(row, 0, QTableWidgetItem(item.get("title", "")))
+            table.setItem(row, 1, QTableWidgetItem(item.get("source", "")))
 
-    def _populate_festivals(self, rows):
-        self.festival_table.setRowCount(len(rows))
+    def _populate_festivals(self, rows, table=None):
+        table = table or self.festival_table
+        table.setRowCount(len(rows))
         for row, item in enumerate(rows):
-            self.festival_table.setItem(row, 0, QTableWidgetItem(item.get("name", "")))
-            self.festival_table.setItem(row, 1, QTableWidgetItem(item.get("venue", item.get("address", ""))))
-            self.festival_table.setItem(row, 2, QTableWidgetItem(item.get("reference_date", "")))
+            table.setItem(row, 0, QTableWidgetItem(item.get("name", "")))
+            table.setItem(row, 1, QTableWidgetItem(item.get("venue", item.get("address", ""))))
+            start = item.get("start_date") or ""
+            end = item.get("end_date") or ""
+            period = f"{start} ~ {end}" if start and end else start or end
+            table.setItem(row, 2, QTableWidgetItem(item.get("reference_date") or period))
 
     def approve_current(self):
         if not self.current_briefing:
@@ -1320,26 +1972,27 @@ class FourSightDesktopWindow(QMainWindow):
             return
         plan = self.runtime.service.create_plan(self.current_briefing["id"])
         self.plan_text.setMarkdown(plan.get("content", ""))
-        self.navigation.setCurrentRow(4)
+        self.navigation.setCurrentRow(3)
         self.refresh_state()
 
     def run_morning_async(self):
         self.run_button.setEnabled(False)
-        self.run_button.setText("Agent 실행 중…")
-        worker = FunctionWorker(self.runtime.run_morning)
+        self.run_button.setText("검색·분석 중…")
+        event_conditions = self._collect_event_conditions()
+        worker = FunctionWorker(lambda: self.runtime.run_morning(event_conditions))
         worker.signals.completed.connect(self._morning_completed)
         worker.signals.failed.connect(self._morning_failed)
         self.thread_pool.start(worker)
 
     def _morning_completed(self, result):
         self.run_button.setEnabled(True)
-        self.run_button.setText("Agent 실행")
+        self.run_button.setText("검색·분석")
         self.refresh_state()
         self._append_message("agent", result.get("summary", "새 브리핑을 생성했습니다."))
 
     def _morning_failed(self, message: str):
         self.run_button.setEnabled(True)
-        self.run_button.setText("Agent 실행")
+        self.run_button.setText("검색·분석")
         self._append_message("agent", f"브리핑 실행 중 오류가 발생했습니다: {message}")
 
 

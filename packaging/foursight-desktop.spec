@@ -5,7 +5,13 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files
 
 ROOT = Path(SPECPATH).parent
-PACKAGE_DATA = collect_data_files("foursight", includes=["resources/data/*.json", "resources/report/*.jpg"])
+PACKAGE_DATA = [
+    (str(ROOT / "foursight/resources/data/demo_input.json"), "foursight/resources/data"),
+]
+PACKAGE_DATA += [
+    (str(path), "foursight/resources/report")
+    for path in (ROOT / "foursight/resources/report").glob("*.jpg")
+]
 PACKAGE_DATA += collect_data_files("qtawesome")
 PACKAGE_DATA += [(str(ROOT / "presentations/4Sight_팀_역할분담도.html"), "presentations")]
 PACKAGE_DATA += [(str(ROOT / "presentations/4Sight_팀_역할분담도.pdf"), "presentations")]

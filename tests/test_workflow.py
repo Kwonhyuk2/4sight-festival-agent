@@ -167,6 +167,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(briefing["payload"]["forecast"]["status"], "estimated")
         self.assertEqual(set(briefing["payload"]["agents"]), {"market", "demand", "planner", "risk"})
 
+        self.service.select_briefing_festival(briefing["id"], "별빛축제")
         self.service.approve_briefing(briefing["id"], "행사기획 담당자")
         plan = self.service.create_plan(briefing["id"])
         self.assertIn("대안 A", plan["content"])

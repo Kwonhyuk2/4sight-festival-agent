@@ -9,6 +9,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt, QUrl
+from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QLabel, QTextBrowser, QWidget
 
 from foursight.app import Runtime
@@ -49,27 +50,28 @@ class DesktopAppTest(unittest.TestCase):
 
     def test_native_app_starts_with_orchestrator_and_separate_approval_workspace(self):
         self.assertEqual(self.window.objectName(), "foursight-desktop-app")
-        self.assertEqual(self.window.navigation.count(), 5)
-        self.assertEqual(self.window.workspace.count(), 5)
+        self.assertEqual(self.window.navigation.count(), 6)
+        self.assertEqual(self.window.workspace.count(), 6)
         self.assertEqual(self.window.workspace.currentIndex(), 0)
         self.assertEqual(self.window.workspace.widget(0).objectName(), "orchestrator-workspace")
         self.assertEqual(self.window.workspace.widget(1).objectName(), "approval-workspace")
         self.assertEqual(self.window.page_title.text(), "대화형 축제 오케스트레이터")
         self.assertEqual(
-            [self.window.navigation.item(index).text() for index in range(5)],
-            ["오케스트레이터", "검토·승인", "오늘의 개요", "축제 캘린더", "승인 기획서"],
+            [self.window.navigation.item(index).text() for index in range(6)],
+            ["오케스트레이터", "검토·승인", "축제 캘린더", "승인 기획서", "기준정보 설정", "팀 R&R"],
         )
-        self.assertTrue(all(not self.window.navigation.item(index).icon().isNull() for index in range(5)))
+        self.assertTrue(all(not self.window.navigation.item(index).icon().isNull() for index in range(6)))
         self.assertFalse(self.window.refresh_button.icon().isNull())
-        self.assertIsNotNone(self.window.findChild(QWidget, "briefing-context-band"))
         self.assertTrue(self.window.findChild(QWidget, "orchestrator-workspace").isAncestorOf(self.window.run_button))
         self.assertTrue(self.window.findChild(QWidget, "approval-workspace").isAncestorOf(self.window.approve_button))
         self.assertFalse(self.window.findChild(QWidget, "orchestrator-workspace").isAncestorOf(self.window.approve_button))
         self.assertIsNotNone(self.window.findChild(object, "orchestrator-workspace"))
         self.assertIsNotNone(self.window.findChild(object, "approval-workspace"))
-        self.assertIsNotNone(self.window.findChild(object, "briefing-workspace"))
+        self.assertIsNone(self.window.findChild(object, "briefing-workspace"))
         self.assertIsNotNone(self.window.findChild(object, "calendar-workspace"))
         self.assertIsNotNone(self.window.findChild(object, "planning-workspace"))
+        self.assertIsNotNone(self.window.findChild(object, "persona-settings-workspace"))
+        self.assertIsNotNone(self.window.findChild(object, "team-roles-workspace"))
 
     def test_native_app_uses_a_festival_editorial_tone_not_procurement_green(self):
         self.assertIn("#B44932", APP_STYLE)
@@ -90,27 +92,81 @@ class DesktopAppTest(unittest.TestCase):
         self.assertLess(chat_position.y(), run_position.y())
         self.assertGreaterEqual(chat.width(), int(page.width() * 0.9))
 
-    def test_sidebar_bottom_exposes_html_team_role_map(self):
-        self.window.resize(1180, 720)
+    def test_event_purpose_and_new_briefing_controls_match_neighboring_proportions(self):
+        self.window.navigation.setCurrentRow(0)
+        self.window.resize(1440, 900)
         self.window.show()
         self.app.processEvents()
-        summary = self.window.findChild(QTextBrowser, "team-role-summary")
-        version = self.window.findChild(QWidget, "sidebar-version")
-        self.assertIsNotNone(summary)
-        self.assertIsNotNone(version)
-        text = summary.toPlainText()
-        self.assertIn("고아름", text)
-        self.assertIn("UI · 기능", text)
-        self.assertIn("권혁", text)
-        self.assertIn("전체 설계 · 개발", text)
-        self.assertIn("황길종", text)
-        self.assertIn("테스트 · 검증 · 템플릿 개발", text)
-        self.assertIn("전체 역할도 보기", text)
-        self.assertIn("PDF 다운로드", text)
-        self.assertLess(self.window.navigation.geometry().bottom(), summary.geometry().top())
-        last_item_rect = self.window.navigation.visualItemRect(self.window.navigation.item(4))
+
+        purpose = self.window.event_condition_inputs["event_purpose"]
+        participant_min = self.window.event_condition_inputs["participant_min"]
+        run_panel = self.window.findChild(QWidget, "run-briefing-panel")
+        workflow = self.window.findChild(QWidget, "agent-workflow")
+
+        self.assertIsNotNone(run_panel)
+        self.assertIsNotNone(workflow)
+        self.assertLessEqual(purpose.width(), int(participant_min.width() * 1.35))
+        self.assertLessEqual(run_panel.width(), int(workflow.width() * 0.45))
+
+        self.window._morning_failed("테스트 오류")
+        self.assertEqual(self.window.run_button.text(), "검색·분석")
+
+    def test_optional_event_conditions_are_available_before_the_first_agent_run(self):
+        self.assertEqual(
+            set(self.window.event_condition_inputs),
+            {
+                "event_purpose",
+                "participant_min",
+                "participant_max",
+                "budget_min",
+                "budget_max",
+                "event_start",
+                "event_end",
+            },
+        )
+        self.assertEqual(self.window._collect_event_conditions(), {})
+
+        self.window.event_condition_inputs["event_purpose"].setText("지역 상권 활성화")
+        self.window.event_condition_inputs["participant_min"].setText("200명")
+        self.window.event_condition_inputs["participant_max"].setText("300명")
+        self.window.event_condition_inputs["budget_min"].setText("8,000,000원")
+        self.window.event_condition_inputs["budget_max"].setText("12,000,000원")
+        self.window.event_condition_inputs["event_start"].setText("2027-05-01")
+        self.window.event_condition_inputs["event_end"].setText("2027-05-03")
+
+        self.assertEqual(
+            self.window._collect_event_conditions(),
+            {
+                "event_purpose": "지역 상권 활성화",
+                "participant_min": 200,
+                "participant_max": 300,
+                "budget_min": 8_000_000,
+                "budget_max": 12_000_000,
+                "event_start": "2027-05-01",
+                "event_end": "2027-05-03",
+            },
+        )
+        conditions = self.window.findChild(QWidget, "event-condition-card")
+        self.assertTrue(self.window.findChild(QWidget, "orchestrator-workspace").isAncestorOf(conditions))
+
+    def test_team_roles_have_a_dedicated_sidebar_icon_and_download_workspace(self):
+        self.window.resize(1180, 720)
+        self.window.show()
+        with patch("foursight.desktop.QDesktopServices.openUrl") as open_url:
+            self.window.navigation.setCurrentRow(5)
+            self.app.processEvents()
+            open_url.assert_not_called()
+        self.assertIsNone(self.window.findChild(QTextBrowser, "team-role-summary"))
+        workspace = self.window.findChild(QWidget, "team-roles-workspace")
+        self.assertEqual(self.window.workspace.currentWidget(), workspace)
+        role_map = self.window.findChild(QWebEngineView, "team-role-map-view")
+        self.assertIsNotNone(role_map)
+        assert role_map is not None
+        self.assertEqual(Path(role_map.url().toLocalFile()), self.window.team_role_map_path)
+        self.assertIsNone(self.window.findChild(QWidget, "team-role-open-button"))
+        self.assertIsNotNone(self.window.findChild(QWidget, "team-role-pdf-button"))
+        last_item_rect = self.window.navigation.visualItemRect(self.window.navigation.item(5))
         self.assertLess(last_item_rect.bottom(), self.window.navigation.viewport().height())
-        self.assertLess(summary.geometry().bottom(), version.geometry().top())
         self.assertTrue(self.window.team_role_map_path.exists())
         self.assertTrue(self.window.team_role_map_pdf_path.exists())
 
@@ -119,6 +175,67 @@ class DesktopAppTest(unittest.TestCase):
             open_url.assert_called_once()
             opened = open_url.call_args.args[0].toLocalFile()
             self.assertEqual(Path(opened), self.window.team_role_map_pdf_path)
+
+    def test_approval_workspace_is_a_review_dashboard_not_a_single_chart(self):
+        self.window.navigation.setCurrentRow(1)
+        self.window.resize(1440, 900)
+        self.window.show()
+        self.window.refresh_state()
+        self.app.processEvents()
+
+        self.assertIsNotNone(self.window.findChild(QWidget, "approval-dashboard-scroll"))
+        self.assertEqual(self.window.approval_kpi_news.value_label.text(), "2")
+        self.assertEqual(self.window.approval_kpi_festivals.value_label.text(), "3")
+        self.assertEqual(self.window.approval_kpi_actuals.value_label.text(), "3")
+        self.assertEqual(self.window.approval_demand_visual.values, (54, 64, 74, 80))
+        self.assertEqual(self.window.approval_evidence_visual.counts, (2, 3, 3))
+        self.assertEqual(self.window.approval_news_table.rowCount(), 2)
+        self.assertEqual(self.window.approval_festival_table.rowCount(), 3)
+        self.assertGreater(self.window.approval_news_table.height(), 100)
+
+    def test_approval_workspace_allows_multiple_candidates_and_opens_related_sources(self):
+        self.window.navigation.setCurrentRow(1)
+        self.window.refresh_state()
+        self.app.processEvents()
+
+        self.assertEqual(len(self.window.recommendation_cards), 4)
+        combined = " ".join(
+            [button.text() for button in self.window.recommendation_radios]
+            + [
+                label.text()
+                for card in self.window.recommendation_cards
+                for label in card.findChildren(QLabel)
+            ]
+        )
+        for rank in ("1추천", "2추천", "3추천", "4추천"):
+            self.assertIn(rank, combined)
+        self.assertFalse(self.window.approve_button.isEnabled())
+        self.assertEqual(self.window.other_results_table.rowCount(), 0)
+
+        self.window.recommendation_radios[0].click()
+        self.window.recommendation_radios[1].click()
+        self.app.processEvents()
+        selected_names = [
+            self.window.current_recommendations[index]["festival"]["name"]
+            for index in (0, 1)
+        ]
+        refreshed = self.runtime.service.get_briefing(self.briefing["id"])
+        self.assertEqual(refreshed["payload"]["selected_festival_names"], selected_names)
+        self.assertTrue(self.window.approve_button.isEnabled())
+        for selected_name in selected_names:
+            self.assertIn(selected_name, self.window.selected_festival_report.toPlainText())
+
+        news_index = next(
+            index
+            for index, item in enumerate(self.window.current_recommendations)
+            if item["festival"]["name"] == "서울빛초롱축제"
+        )
+        if not self.window.recommendation_radios[news_index].isChecked():
+            self.window.recommendation_radios[news_index].click()
+        self.app.processEvents()
+        report_html = self.window.selected_festival_report.toHtml()
+        self.assertIn("https://example.test/1", report_html)
+        self.assertIn("https://korean.visitkorea.or.kr/", report_html)
 
     def test_calendar_selection_shows_only_related_clickable_articles(self):
         self.window.refresh_state()
@@ -141,11 +258,14 @@ class DesktopAppTest(unittest.TestCase):
         self.assertTrue(self.window.calendar_related_articles.openExternalLinks())
 
     def test_created_plan_opens_the_approved_plan_workspace(self):
+        self.runtime.service.select_briefing_festival(
+            self.briefing["id"], self.briefing["payload"]["festivals"][0]["name"]
+        )
         self.runtime.service.approve_briefing(self.briefing["id"], "테스트 승인자")
         self.window.refresh_state()
         self.window.create_plan()
         self.app.processEvents()
-        self.assertEqual(self.window.navigation.currentRow(), 4)
+        self.assertEqual(self.window.navigation.currentRow(), 3)
         self.assertEqual(self.window.workspace.currentWidget().objectName(), "planning-workspace")
 
     def test_new_desktop_install_starts_with_one_offline_demo_briefing(self):
@@ -167,6 +287,9 @@ class DesktopAppTest(unittest.TestCase):
                 self.assertIn("시연용", demo_window.data_mode_badge.text())
             finally:
                 demo_window.close()
+            empty_runtime.service.select_briefing_festival(
+                first["id"], first["payload"]["festivals"][0]["name"]
+            )
             approved = empty_runtime.service.approve_briefing(first["id"], "테스트 승인자")
             plan = empty_runtime.service.create_plan(approved["id"])
             self.assertIn("시연용 데이터", plan["content"])
@@ -241,36 +364,11 @@ class DesktopAppTest(unittest.TestCase):
         finally:
             calendar.close()
 
-    def test_briefing_state_populates_kpis_range_visual_and_evidence_quality(self):
-        self.window.refresh_state()
-        self.app.processEvents()
-        self.assertEqual(self.window.kpi_news.value_label.text(), "2")
-        self.assertEqual(self.window.kpi_festivals.value_label.text(), "3")
-        self.assertIn("54–74", self.window.kpi_demand.value_label.text())
-        self.assertEqual(self.window.news_table.rowCount(), 2)
-        self.assertEqual(self.window.festival_table.rowCount(), 3)
-        self.assertIsNotNone(self.window.findChild(QWidget, "demand-range-plot"))
-        self.assertIsNotNone(self.window.findChild(QWidget, "evidence-quality"))
-        self.assertEqual(self.window.demand_visual.values, (54, 64, 74, 80))
-        self.assertEqual(self.window.demand_visual.actual_values, (55, 72, 64))
-        self.assertLessEqual(self.window.demand_visual.maximumHeight(), 240)
-        self.assertEqual(self.window.evidence_visual.counts, (2, 3, 3))
-        self.assertIn("정원", self.window.demand_decision_label.text())
-        self.assertIn("회", self.window.operation_scale_value.text())
-        self.assertEqual(self.window.kpi_demand.property("priority"), "primary")
-        self.assertTrue(
-            all(
-                not card.icon_label.pixmap().isNull()
-                for card in (
-                    self.window.kpi_news,
-                    self.window.kpi_festivals,
-                    self.window.kpi_demand,
-                    self.window.kpi_capacity,
-                )
-            )
-        )
 
     def test_approved_plan_workspace_lists_and_switches_standard_documents(self):
+        self.runtime.service.select_briefing_festival(
+            self.briefing["id"], self.briefing["payload"]["festivals"][0]["name"]
+        )
         self.runtime.service.approve_briefing(self.briefing["id"], "첫 승인자")
         first = self.runtime.service.create_plan(self.briefing["id"])
         data = self.runtime.default_input
@@ -325,8 +423,8 @@ class DesktopAppTest(unittest.TestCase):
             analogs=[{"festival_visitors": 12000, "source": "축제 결과보고서"}],
         )
         self.window.refresh_state()
-        self.assertEqual(self.window.evidence_visual.counts, (0, 0, 0))
-        self.assertEqual(self.window.kpi_demand.value_label.text(), "보류")
+        self.assertEqual(self.window.approval_evidence_visual.counts, (0, 0, 0))
+        self.assertEqual(self.window.approval_kpi_actuals.value_label.text(), "0")
 
     def test_range_visual_renders_offscreen_without_native_crash(self):
         root = Path(__file__).resolve().parents[1]
@@ -354,8 +452,8 @@ raise SystemExit(0 if not image.isNull() else 2)
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_range_visual_keeps_outlying_actual_records_visible(self):
-        self.window.demand_visual.set_values(54, 64, 74, 80, actual_values=[55, 72, 500])
-        visible_max = self.window.demand_visual.viewRange()[0][1]
+        self.window.approval_demand_visual.set_values(54, 64, 74, 80, actual_values=[55, 72, 500])
+        visible_max = self.window.approval_demand_visual.viewRange()[0][1]
         self.assertGreaterEqual(visible_max, 500)
 
     def test_conversation_drives_orchestrator_and_approval_gate(self):
@@ -363,8 +461,12 @@ raise SystemExit(0 if not image.isNull() else 2)
         self.window.submit_chat()
         self.app.processEvents()
         self.assertIn("프로그램 참여 범위", self.window.last_agent_message.text())
-        self.assertTrue(self.window.approve_button.isEnabled())
+        self.assertFalse(self.window.approve_button.isEnabled())
         self.assertFalse(self.window.create_plan_button.isEnabled())
+
+        self.window.recommendation_radios[0].click()
+        self.app.processEvents()
+        self.assertTrue(self.window.approve_button.isEnabled())
 
         self.window.chat_input.setText(f"브리핑 {self.briefing['id']} 승인")
         self.window.submit_chat()
@@ -384,15 +486,73 @@ raise SystemExit(0 if not image.isNull() else 2)
         self.assertIsNotNone(grid)
         cards = [
             self.window.findChild(QWidget, f"persona-{persona_id}")
-            for persona_id in ("achiever", "optimizer", "creator", "guardian")
+            for persona_id in ("boost", "buddy", "lumi", "safe")
         ]
         self.assertFalse(any(card is None for card in cards))
         cards = [card for card in cards if card is not None]
         self.assertLess(cards[0].geometry().x(), cards[1].geometry().x())
         self.assertLess(cards[0].geometry().y(), cards[2].geometry().y())
         combined = " ".join(label.text() for card in cards for label in card.findChildren(QLabel))
-        for label in ("성과 추구형", "실속 중심형", "경험 창출형", "안정 운영형"):
+        for label in ("부스트", "버디", "루미", "세이프"):
             self.assertIn(label, combined)
+        for rank in ("1순위", "2순위", "3순위", "4순위"):
+            self.assertIn(rank, combined)
+
+    def test_persona_settings_screen_edits_and_saves_master_data(self):
+        self.window.navigation.setCurrentRow(4)
+        self.app.processEvents()
+
+        self.assertEqual(self.window.workspace.currentWidget().objectName(), "persona-settings-workspace")
+        self.assertEqual(self.window.page_title.text(), "기준정보 설정")
+        self.assertEqual(self.window.master_data_tabs.count(), 2)
+        self.assertEqual(
+            [self.window.master_data_tabs.tabText(index) for index in range(2)],
+            ["사용자 설정", "페르소나 설정"],
+        )
+        self.assertFalse(self.window.master_data_tabs.tabBar().expanding())
+        self.assertLess(
+            self.window.master_data_tabs.tabBar().sizeHint().width(),
+            self.window.master_data_tabs.width(),
+        )
+        self.assertEqual(set(self.window.persona_editors), {"boost", "buddy", "lumi", "safe"})
+        boost_question = self.window.persona_editors["boost"]["question"]
+        self.assertIn("더 많은 사람", boost_question.text())
+        settings_card = self.window.findChild(QWidget, "persona-settings-boost")
+        self.assertGreaterEqual(boost_question.width(), int(settings_card.width() * 0.55))
+
+        boost_question.setText("더 넓은 참여층에게 어떻게 도달할까?")
+        self.window._save_persona_settings()
+        self.assertIn("저장", self.window.persona_settings_status.text())
+        self.assertEqual(
+            self.runtime.service.get_persona_definitions()[0]["question"],
+            "더 넓은 참여층에게 어떻게 도달할까?",
+        )
+
+    def test_user_preference_tab_saves_six_answers_and_shows_ranked_personas(self):
+        self.window.navigation.setCurrentRow(4)
+        self.window.master_data_tabs.setCurrentIndex(0)
+        self.app.processEvents()
+
+        self.assertEqual(len(self.window.preference_button_groups), 6)
+        self.assertEqual(
+            [len(group.buttons()) for group in self.window.preference_button_groups],
+            [4, 4, 4, 4, 4, 4],
+        )
+        answers = ["safe", "safe", "buddy", "lumi", "boost", "safe"]
+        for index, persona_id in enumerate(answers):
+            self.window.preference_buttons[(index, persona_id)].setChecked(True)
+        self.window.preference_buttons[(0, "boost")].setChecked(True)
+        self.window._save_user_preference_settings()
+
+        profile = self.runtime.service.get_user_preference_profile()
+        self.assertTrue(profile["completed"])
+        self.assertEqual(
+            profile["answers"],
+            [["boost", "safe"], ["safe"], ["buddy"], ["lumi"], ["boost"], ["safe"]],
+        )
+        self.assertIn("1순위", self.window.preference_ranking_labels[0].text())
+        self.assertIn("세이프", self.window.preference_ranking_labels[0].text())
+        self.assertIn("저장", self.window.preference_settings_status.text())
 
 
 if __name__ == "__main__":

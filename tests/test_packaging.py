@@ -37,6 +37,19 @@ class PackagingPortabilityTest(unittest.TestCase):
         self.assertNotIn("path: dist/4Sight\n", workflow)
         self.assertNotIn("path: dist/4Sight.app\n", workflow)
 
+    def test_windows_and_macos_downloads_include_install_guides(self):
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+        windows = (root / "docs" / "INSTALL_WINDOWS.md").read_text(encoding="utf-8")
+        macos = (root / "docs" / "INSTALL_MACOS.md").read_text(encoding="utf-8")
+        self.assertIn("SmartScreen", windows)
+        self.assertIn("%APPDATA%\\4Sight", windows)
+        self.assertIn("Control-클릭", macos)
+        self.assertIn("Apple Developer ID 공증", macos)
+        self.assertIn("docs/INSTALL_WINDOWS.md", workflow)
+        self.assertIn("docs/INSTALL_MACOS.md", workflow)
+        self.assertIn("4Sight-macOS/INSTALL_MACOS.md", workflow)
+
     def test_pyinstaller_spec_is_native_and_includes_package_data(self):
         root = Path(__file__).resolve().parents[1]
         spec = (root / "packaging" / "foursight-desktop.spec").read_text(encoding="utf-8")
@@ -45,7 +58,10 @@ class PackagingPortabilityTest(unittest.TestCase):
         self.assertIn("from foursight.desktop import main", launcher)
         self.assertIn("collect_data_files", spec)
         self.assertIn('collect_data_files("qtawesome")', spec)
-        self.assertIn('"resources/report/*.jpg"', spec)
+        self.assertIn('"foursight/resources/data/demo_input.json"', spec)
+        self.assertIn('"foursight/resources/data"', spec)
+        self.assertIn('glob("*.jpg")', spec)
+        self.assertIn('"foursight/resources/report"', spec)
         self.assertIn('"presentations/4Sight_팀_역할분담도.html"', spec)
         self.assertIn('"THIRD_PARTY_NOTICES.md"', spec)
         for license_file in (
@@ -99,6 +115,20 @@ class PackagingPortabilityTest(unittest.TestCase):
         self.assertIn("고정된 4개 관점으로 동시에 분석", html)
         self.assertNotIn("가중치", html)
         self.assertNotIn("성향 설정", html)
+
+    def test_team_role_map_uses_the_four_named_agent_personas(self):
+        root = Path(__file__).resolve().parents[1]
+        html = (root / "presentations" / "4Sight_팀_역할분담도.html").read_text(encoding="utf-8")
+        self.assertEqual(html.count('class="persona-card"'), 4)
+        for text in (
+            "부스트", "도전자", "확장적 사고", "참여 확대 가능성",
+            "버디", "현실주의자", "논리적 사고", "실행 가능성",
+            "루미", "상상가", "창의적 사고", "참여 경험과 차별성",
+            "세이프", "수호자", "예방적 사고", "운영 안정성",
+        ):
+            self.assertIn(text, html)
+        for old_name in ("성과 추구형", "실속 중심형", "경험 창출형", "안정 운영형"):
+            self.assertNotIn(old_name, html)
 
     def test_team_role_map_pdf_is_packaged_for_download(self):
         root = Path(__file__).resolve().parents[1]

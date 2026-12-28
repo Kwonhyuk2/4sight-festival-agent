@@ -3,6 +3,8 @@ from typing import Any, Dict, List
 
 from .database import Database
 from .forecast import DemandForecaster
+from .personas import default_persona_definitions, normalize_persona_definitions
+from .user_preferences import empty_user_preference_profile, rank_personas_from_answers
 
 
 def kst_timezone():
@@ -16,6 +18,45 @@ class FestivalAgentService:
     def __init__(self, database: Database):
         self.db = database
         self.forecaster = DemandForecaster()
+
+    def get_persona_definitions(self) -> List[Dict[str, Any]]:
+        row = self.db.one("SELECT value FROM settings WHERE key = ?", ("persona_definitions",))
+        if not row:
+            return default_persona_definitions()
+        try:
+            return normalize_persona_definitions(self.db.decode(row["value"]))
+        except (TypeError, ValueError):
+            return default_persona_definitions()
+
+    def save_persona_definitions(self, definitions: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        normalized = normalize_persona_definitions(definitions)
+        self.db.execute(
+            "INSERT INTO settings(key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            ("persona_definitions", self.db.encode(normalized)),
+        )
+        return normalized
+
+    def get_user_preference_profile(self) -> Dict[str, Any]:
+        row = self.db.one("SELECT value FROM settings WHERE key = ?", ("user_preference_profile",))
+        if not row:
+            return empty_user_preference_profile()
+        try:
+            profile = self.db.decode(row["value"])
+            ranking = rank_personas_from_answers(profile.get("answers") or [])
+        except (TypeError, ValueError):
+            return empty_user_preference_profile()
+        return {"completed": True, "answers": list(profile["answers"]), "ranking": ranking}
+
+    def save_user_preference_answers(self, answers: List[str]) -> Dict[str, Any]:
+        ranking = rank_personas_from_answers(answers)
+        profile = {"completed": True, "answers": list(answers), "ranking": ranking}
+        self.db.execute(
+            "INSERT INTO settings(key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            ("user_preference_profile", self.db.encode(profile)),
+        )
+        return profile
 
     def create_briefing(
         self,
@@ -87,6 +128,32 @@ class FestivalAgentService:
     def list_plans(self):
         return self.db.all("SELECT * FROM plans ORDER BY id DESC")
 
+    def set_briefing_festival_selection(
+        self, briefing_id: int, festival_names: List[str]
+    ) -> Dict[str, Any]:
+        briefing = self.get_briefing(briefing_id)
+        if briefing["status"] != "pending":
+            raise ValueError("검토 대기 중인 브리핑에서만 축제를 선택할 수 있습니다.")
+        festivals = briefing["payload"].get("festivals") or []
+        available = {str(item.get("name") or "").strip() for item in festivals}
+        selected_names = []
+        for festival_name in festival_names:
+            selected_name = str(festival_name or "").strip()
+            if selected_name and selected_name not in selected_names:
+                selected_names.append(selected_name)
+        if any(selected_name not in available for selected_name in selected_names):
+            raise ValueError("수집된 축제 검색 결과에서 선택해 주세요.")
+        briefing["payload"]["selected_festival_names"] = selected_names
+        briefing["payload"].pop("selected_festival_name", None)
+        self.db.execute(
+            "UPDATE briefings SET payload = ? WHERE id = ? AND status = 'pending'",
+            (self.db.encode(briefing["payload"]), briefing_id),
+        )
+        return self.get_briefing(briefing_id)
+
+    def select_briefing_festival(self, briefing_id: int, festival_name: str) -> Dict[str, Any]:
+        return self.set_briefing_festival_selection(briefing_id, [festival_name])
+
     def approve_briefing(self, briefing_id: int, approved_by: str) -> Dict[str, Any]:
         approver = str(approved_by or "").strip()
         if not approver:
@@ -94,6 +161,12 @@ class FestivalAgentService:
         briefing = self.get_briefing(briefing_id)
         if briefing["status"] == "approved":
             return briefing
+        festivals = briefing["payload"].get("festivals") or []
+        selected_names = briefing["payload"].get("selected_festival_names") or []
+        if not selected_names and briefing["payload"].get("selected_festival_name"):
+            selected_names = [briefing["payload"]["selected_festival_name"]]
+        if len(festivals) > 1 and not selected_names:
+            raise ValueError("승인할 축제를 선택한 뒤 승인해 주세요.")
         now = datetime.now(KST).isoformat(timespec="seconds")
         self.db.execute(
             "UPDATE briefings SET status = 'approved', approved_at = ?, approved_by = ? WHERE id = ? AND status = 'pending'",
@@ -112,6 +185,10 @@ class FestivalAgentService:
         region = request.get("region") or "미정"
         theme = request.get("theme") or "지역 문화 체험"
         target = request.get("target_audience") or "미정"
+        selected_festival_names = payload.get("selected_festival_names") or []
+        if not selected_festival_names and payload.get("selected_festival_name"):
+            selected_festival_names = [payload["selected_festival_name"]]
+        selected_festival_name = ", ".join(selected_festival_names) or "단일 후보 또는 미지정"
         sessions = int(request.get("sessions") or 0)
         per_session = int(request.get("capacity_per_session") or 0)
         budget_value = request.get("budget")
@@ -188,6 +265,7 @@ class FestivalAgentService:
             + "## 1. 의사결정 요약\n\n"
             + "| 항목 | 확정 내용 |\n|---|---|\n"
             + f"| 대상 지역 | {region} |\n| 기획 주제 | {theme} |\n| 핵심 대상 | {target} |\n"
+            + f"| 선택·승인 축제 | {selected_festival_name} |\n"
             + f"| 승인 예산 상한 | {budget_text} |\n| 의사결정 | 승인 브리핑을 기준으로 상세 설계 착수 |\n\n"
             + "## 2. 기획 배경과 근거\n\n"
             + f"{briefing['summary']}\n\n"

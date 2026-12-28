@@ -19,11 +19,21 @@ class ConversationOrchestrator:
             briefing = self.service.latest_briefing()
             if not briefing:
                 return {"action": "empty", "message": "아직 생성된 브리핑이 없습니다.", "data": None}
+            definitions = self.service.get_persona_definitions()
+            profile = self.service.get_user_preference_profile()
+            definitions_by_id = {definition["id"]: definition for definition in definitions}
+            ordered_definitions = [
+                definitions_by_id[item["persona_id"]]
+                for item in profile["ranking"]
+            ]
             return {
                 "action": "show_briefing",
                 "message": briefing["summary"],
                 "data": briefing,
-                "personas": analyze_briefing_by_persona(briefing),
+                "personas": analyze_briefing_by_persona(
+                    briefing, ordered_definitions
+                ),
+                "user_preference": profile,
             }
 
         if "승인" in text:
