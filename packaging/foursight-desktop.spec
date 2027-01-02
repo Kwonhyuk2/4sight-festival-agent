@@ -5,8 +5,11 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files
 
 ROOT = Path(SPECPATH).parent
+BRAND_DIR = ROOT / "foursight/resources/brand"
 PACKAGE_DATA = [
     (str(ROOT / "foursight/resources/data/demo_input.json"), "foursight/resources/data"),
+    (str(BRAND_DIR / "4sight.svg"), "foursight/resources/brand"),
+    (str(BRAND_DIR / "chevron.svg"), "foursight/resources/brand"),
 ]
 PACKAGE_DATA += [
     (str(path), "foursight/resources/report")
@@ -59,6 +62,7 @@ executable = EXE(
     strip=False,
     upx=False,
     console=False,
+    icon=str(BRAND_DIR / "4sight.ico") if sys.platform == "win32" else None,
 )
 
 application = COLLECT(
@@ -75,6 +79,7 @@ if sys.platform == "darwin":
         application,
         name="4Sight.app",
         bundle_identifier="com.foursight.festival-agent",
+        icon=str(BRAND_DIR / "4sight.icns"),
         info_plist={
             "CFBundleDisplayName": "4Sight",
             "CFBundleShortVersionString": "0.5.0",

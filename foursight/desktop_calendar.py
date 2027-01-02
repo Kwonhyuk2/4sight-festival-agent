@@ -14,12 +14,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-GREEN = "#B44932"
-GREEN_DARK = "#3A1C16"
-GREEN_SOFT = "#F8E4DC"
-INK = "#2B1C18"
-MUTED = "#74635D"
-BORDER = "#E8D9D2"
+from .desktop_theme import ACCENT as GREEN, NAVY as GREEN_DARK, SOFT as GREEN_SOFT
+from .desktop_theme import BORDER, CANVAS, INK, MUTED, SURFACE
 
 
 def parse_festival_date(value: Any) -> Optional[date]:
@@ -142,7 +138,7 @@ class FestivalCalendarWidget(QWidget):
             label = QLabel(weekday)
             label.setAlignment(Qt.AlignCenter)
             label.setStyleSheet(
-                f"color:{'#C05A4B' if column == 6 else MUTED};font-weight:750;font-size:11px;padding:4px;"
+                f"color:{GREEN if column == 6 else MUTED};font-weight:750;font-size:11px;padding:4px;"
             )
             self.grid.addWidget(label, 0, column)
 
@@ -168,7 +164,7 @@ class FestivalCalendarWidget(QWidget):
             is_current = day.month == self.current_month.month
             cell.setMinimumHeight(72)
             cell.setStyleSheet(
-                f"QFrame{{background:{'white' if is_current else '#FCF8F5'};"
+                f"QFrame{{background:{SURFACE if is_current else CANVAS};"
                 f"border:1px solid {BORDER};border-radius:8px;}}"
             )
             box = QVBoxLayout(cell)
@@ -176,7 +172,7 @@ class FestivalCalendarWidget(QWidget):
             box.setSpacing(3)
             number = QLabel(str(day.day))
             number.setStyleSheet(
-                f"border:none;color:{INK if is_current else '#B5A39C'};font-size:11px;font-weight:750;"
+                f"border:none;color:{INK if is_current else MUTED};font-size:11px;font-weight:750;"
             )
             box.addWidget(number)
             for festival, start, end in ranges:

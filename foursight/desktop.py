@@ -7,7 +7,7 @@ from typing import Any, Dict, Optional
 import qtawesome as qta
 import pyqtgraph as pg
 from PySide6.QtCore import QObject, QPointF, QRunnable, QRectF, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QPainter, QPen, QTextDocument
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPen, QTextDocument
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication,
@@ -39,23 +39,19 @@ from PySide6.QtWidgets import (
 )
 
 from .app import Runtime
+from .condition_controls import ConditionChoice, ConditionDate
 from .desktop_calendar import FestivalCalendarWidget, festival_date_range
+from .desktop_theme import ACCENT as GREEN, NAVY as GREEN_DARK, SOFT as GREEN_SOFT
+from .desktop_theme import BORDER, CANVAS, FOCUS, INK, MUTED, ON_NAVY_MUTED, ON_NAVY_TEXT, SURFACE
 from .forecast import usable_program_analogs
-from .paths import get_data_dir, team_role_map_path, team_role_map_pdf_path
+from .paths import get_data_dir, package_root, team_role_map_path, team_role_map_pdf_path
 from .personas import default_persona_definitions
 from .recommendations import rank_festival_recommendations
 from .user_preferences import USER_PREFERENCE_QUESTIONS
 from .report_assets import REPORT_IMAGES, report_asset_path
 
-GREEN = "#B44932"
-GREEN_DARK = "#3A1C16"
-GREEN_SOFT = "#F8E4DC"
-INK = "#2B1C18"
-MUTED = "#74635D"
-BORDER = "#E8D9D2"
-SURFACE = "#FFFDFC"
-CANVAS = "#FBF6F1"
-AMBER = "#8A3B29"
+AMBER = "#846020"
+BRAND_DIR = package_root() / "resources" / "brand"
 
 PRESENTATION_WBS = (
     ("M1 대상 사용자·핵심 이용 흐름 정의", "고아름", "6일", 0, 0),
@@ -115,24 +111,24 @@ APP_STYLE = f"""
 QMainWindow, QWidget#app-root {{ background: {CANVAS}; color: {INK}; }}
 QFrame#sidebar {{ background: {GREEN_DARK}; border: none; }}
 QLabel#brand {{ color: white; font-size: 30px; font-weight: 800; }}
-QLabel#brand-sub {{ color: #E7B7A8; font-size: 10px; font-weight: 700; letter-spacing: 2px; }}
-QListWidget#navigation {{ background: transparent; border: none; color: #E8CEC5; outline: none; font-size: 14px; }}
-QListWidget#navigation::item {{ padding: 15px 14px; margin: 3px 10px; border-radius: 9px; }}
-QListWidget#navigation::item:selected {{ background: {GREEN}; color: white; font-weight: 700; }}
+QLabel#brand-sub {{ color: {ON_NAVY_MUTED}; font-size: 10px; font-weight: 700; letter-spacing: 2px; }}
+QListWidget#navigation {{ background: transparent; border: none; color: {ON_NAVY_TEXT}; outline: none; font-size: 14px; }}
+QListWidget#navigation::item {{ padding: 15px 14px; margin: 3px 10px; border-left: 3px solid transparent; border-radius: 6px; }}
+QListWidget#navigation::item:selected {{ background: {GREEN}; border-left-color: {FOCUS}; color: white; font-weight: 700; }}
 QListWidget#plan-browser {{ background: transparent; border: none; outline: none; color: {INK}; }}
 QListWidget#plan-browser::item {{ background: white; border: 1px solid {BORDER}; border-radius: 9px; padding: 11px 10px; margin: 2px 0; }}
 QListWidget#plan-browser::item:selected {{ background: {GREEN_SOFT}; border-color: {GREEN}; color: {GREEN_DARK}; font-weight: 800; }}
-QFrame.card {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 14px; }}
+QFrame.card {{ background: {SURFACE}; border: 1px solid {BORDER}; border-radius: 10px; }}
 QLabel.section-title {{ font-size: 21px; font-weight: 750; color: {INK}; }}
 QLabel.eyebrow {{ color: {GREEN}; font-size: 10px; font-weight: 800; letter-spacing: 2px; }}
 QLabel.muted {{ color: {MUTED}; font-size: 12px; }}
 QPushButton {{ min-height: 38px; padding: 0 16px; border-radius: 8px; border: 1px solid {BORDER}; background: white; color: {INK}; font-weight: 650; }}
 QPushButton:hover {{ border-color: {GREEN}; color: {GREEN}; }}
 QPushButton#primary-button {{ background: {GREEN}; color: white; border: none; }}
-QPushButton#primary-button:disabled {{ background: #D7B8AD; }}
+QPushButton#primary-button:disabled {{ background: {BORDER}; color: {MUTED}; }}
 QLineEdit {{ min-height: 45px; border: 1px solid {BORDER}; border-radius: 10px; padding: 0 14px; background: white; font-size: 13px; }}
-QTableWidget {{ background: white; border: 1px solid {BORDER}; border-radius: 10px; gridline-color: #F1E8E3; selection-background-color: {GREEN_SOFT}; }}
-QHeaderView::section {{ background: #F6EDE8; border: none; padding: 9px; color: {MUTED}; font-weight: 700; }}
+QTableWidget {{ background: white; border: 1px solid {BORDER}; border-radius: 10px; gridline-color: {BORDER}; selection-background-color: {GREEN_SOFT}; }}
+QHeaderView::section {{ background: {CANVAS}; border: none; padding: 9px; color: {MUTED}; font-weight: 700; }}
 QTextEdit {{ background: white; border: 1px solid {BORDER}; border-radius: 10px; padding: 12px; }}
 QScrollArea {{ border: none; background: transparent; }}
 """
@@ -237,7 +233,7 @@ class DemandRangePlot(pg.PlotWidget):
                     list(self.actual_values),
                     y_positions,
                     size=11,
-                    brush=pg.mkBrush("#D99178"),
+                    brush=pg.mkBrush("#7098C6"),
                     pen=pg.mkPen(SURFACE, width=2),
                 )
             )
@@ -290,7 +286,7 @@ class EvidenceQualityWidget(QWidget):
         for index, (label, icon, count) in enumerate(zip(labels, icons, self.counts)):
             y = 13 + index * 62
             painter.setPen(QPen(QColor(BORDER), 1))
-            painter.setBrush(QColor(SURFACE if count else "#F5EFEB"))
+            painter.setBrush(QColor(SURFACE if count else CANVAS))
             painter.drawRoundedRect(QRectF(source_x, y, source_w, source_h), 9, 9)
             painter.setPen(QColor(GREEN if count else MUTED))
             painter.setFont(QFont("", 8, QFont.Bold))
@@ -431,7 +427,7 @@ class FourSightDesktopWindow(QMainWindow):
             ("fa5s.tasks", "발표 WBS"),
         )
         for icon_name, label in nav_items:
-            item = QListWidgetItem(qta.icon(icon_name, color="#E8CEC5", color_active="#FFFFFF"), label)
+            item = QListWidgetItem(qta.icon(icon_name, color=ON_NAVY_TEXT, color_active="#FFFFFF"), label)
             self.navigation.addItem(item)
         self.navigation.setCurrentRow(0)
         self.navigation.setFixedHeight(441)
@@ -442,7 +438,7 @@ class FourSightDesktopWindow(QMainWindow):
         side.addStretch()
         version = QLabel("Native desktop · v0.5")
         version.setObjectName("sidebar-version")
-        version.setStyleSheet("color:#C99888;font-size:10px;")
+        version.setStyleSheet(f"color:{ON_NAVY_MUTED};font-size:10px;")
         side.addWidget(version)
         shell.addWidget(sidebar)
 
@@ -565,10 +561,10 @@ class FourSightDesktopWindow(QMainWindow):
                 background, border, color, icon_color = GREEN_SOFT, BORDER, INK, GREEN
             elif index == current_index and current_index < 5:
                 state = "current"
-                background, border, color, icon_color = GREEN_DARK, GREEN_DARK, "#FFFFFF", "#F4C1AF"
+                background, border, color, icon_color = GREEN_DARK, GREEN_DARK, SURFACE, FOCUS
             else:
                 state = "pending"
-                background, border, color, icon_color = "#FCF8F5", BORDER, MUTED, MUTED
+                background, border, color, icon_color = CANVAS, BORDER, MUTED, MUTED
             stage.setProperty("state", state)
             stage.setStyleSheet(
                 f"QFrame{{background:{background};border:1px solid {border};border-radius:9px;}}"
@@ -577,7 +573,7 @@ class FourSightDesktopWindow(QMainWindow):
             self.pipeline_icons[index].setPixmap(qta.icon(icons[index], color=icon_color).pixmap(18, 18))
             self.pipeline_titles[index].setStyleSheet(f"color:{color};font-weight:800;font-size:11px;")
             self.pipeline_agents[index].setStyleSheet(
-                f"color:{'#E8CEC5' if state == 'current' else MUTED};font-size:8px;"
+                f"color:{ON_NAVY_TEXT if state == 'current' else MUTED};font-size:8px;"
             )
 
     def _build_orchestrator_workspace(self):
@@ -595,13 +591,13 @@ class FourSightDesktopWindow(QMainWindow):
         run_layout = QHBoxLayout(run_panel)
         run_layout.setContentsMargins(14, 11, 12, 11)
         run_icon = QLabel()
-        run_icon.setPixmap(qta.icon("fa5s.bolt", color="#F4C1AF").pixmap(23, 23))
+        run_icon.setPixmap(qta.icon("fa5s.bolt", color=FOCUS).pixmap(23, 23))
         run_layout.addWidget(run_icon)
         run_copy = QVBoxLayout()
         run_title = QLabel("새 브리핑")
         run_title.setStyleSheet("color:white;font-size:14px;font-weight:800;")
         run_description = QLabel("조건 기반 자료 수집·분석")
-        run_description.setStyleSheet("color:#E8CEC5;font-size:11px;")
+        run_description.setStyleSheet(f"color:{ON_NAVY_TEXT};font-size:11px;")
         run_copy.addWidget(run_title)
         run_copy.addWidget(run_description)
         run_layout.addLayout(run_copy)
@@ -609,7 +605,7 @@ class FourSightDesktopWindow(QMainWindow):
         self.run_button = QPushButton("검색·분석")
         self.run_button.setIcon(qta.icon("fa5s.play", color=GREEN_DARK))
         self.run_button.setStyleSheet(
-            f"background:#FFFDFC;color:{GREEN_DARK};border:none;min-height:36px;padding:0 12px;font-weight:800;"
+            f"background:{SURFACE};color:{GREEN_DARK};border:none;min-height:36px;padding:0 12px;font-weight:800;"
         )
         self.run_button.clicked.connect(self.run_morning_async)
         run_layout.addWidget(self.run_button)
@@ -628,6 +624,11 @@ class FourSightDesktopWindow(QMainWindow):
         condition_header.addSpacing(8)
         condition_header.addWidget(condition_note)
         condition_header.addStretch()
+        reset = QPushButton("초기화")
+        reset.setObjectName("event-condition-reset")
+        reset.setStyleSheet(f"min-height:26px;padding:0 10px;color:{MUTED};font-size:11px;")
+        reset.clicked.connect(self._reset_event_conditions)
+        condition_header.addWidget(reset)
         condition_layout.addLayout(condition_header)
         fields = QGridLayout()
         fields.setHorizontalSpacing(10)
@@ -636,21 +637,24 @@ class FourSightDesktopWindow(QMainWindow):
 
         purpose_label = QLabel("행사 목적")
         purpose_label.setStyleSheet(f"color:{MUTED};font-size:10px;font-weight:800;")
-        purpose_editor = QLineEdit()
+        arrow = (BRAND_DIR / "chevron.svg").as_posix()
+        purposes = ("지역 상권 활성화", "지역 문화 홍보", "관광객 유치", "주민 교류", "문화예술 체험", "가족 프로그램 운영")
+        purpose_editor = ConditionChoice("목적 선택", ((label, label) for label in purposes), arrow, custom_unit="text")
         purpose_editor.setObjectName("event-condition-event_purpose")
-        purpose_editor.setPlaceholderText("예: 지역 상권 활성화")
-        purpose_editor.setClearButtonEnabled(True)
+        purpose_label.setBuddy(purpose_editor)
         self.event_condition_inputs["event_purpose"] = purpose_editor
         fields.addWidget(purpose_label, 0, 0)
         fields.addWidget(purpose_editor, 1, 0)
-        fields.setColumnStretch(0, 1)
+        fields.setColumnStretch(0, 2)
 
+        participants = [(f"{value:,}명", value) for value in (50, 100, 200, 300, 500, 1000, 3000, 5000, 10000)]
+        budgets = [(f"{value}만원", value * 10_000) for value in (100, 300, 500, 800, 1000, 1200, 2000, 3000, 5000, 10000)]
         range_specs = (
-            ("행사 참여인원", "participant_min", "participant_max", "최소 인원", "최대 인원"),
-            ("예산한도", "budget_min", "budget_max", "최소 예산", "최대 예산"),
-            ("행사기간", "event_start", "event_end", "시작일", "종료일"),
+            ("행사 참여인원", "participant_min", "participant_max", "최소 인원", "최대 인원", participants),
+            ("예산한도", "budget_min", "budget_max", "최소 예산", "최대 예산", budgets),
+            ("행사기간", "event_start", "event_end", "시작일", "종료일", None),
         )
-        for column, (label_text, from_key, to_key, from_hint, to_hint) in enumerate(range_specs, 1):
+        for column, (label_text, from_key, to_key, from_hint, to_hint, options) in enumerate(range_specs, 1):
             label = QLabel(label_text)
             label.setStyleSheet(f"color:{MUTED};font-size:10px;font-weight:800;")
             fields.addWidget(label, 0, column)
@@ -659,18 +663,21 @@ class FourSightDesktopWindow(QMainWindow):
             range_layout.setContentsMargins(0, 0, 0, 0)
             range_layout.setSpacing(5)
             for key, hint in ((from_key, from_hint), (to_key, to_hint)):
-                editor = QLineEdit()
+                if options is None:
+                    editor = ConditionDate(hint, arrow)
+                else:
+                    unit = "원" if key.startswith("budget") else "명"
+                    editor = ConditionChoice(hint, options, arrow, custom_unit=unit)
                 editor.setObjectName(f"event-condition-{key}")
-                editor.setPlaceholderText(hint)
-                editor.setClearButtonEnabled(True)
                 self.event_condition_inputs[key] = editor
                 range_layout.addWidget(editor, 1)
                 if key == from_key:
-                    separator = QLabel("~")
+                    label.setBuddy(editor)
+                    separator = QLabel("–")
                     separator.setStyleSheet(f"color:{MUTED};font-weight:800;")
                     range_layout.addWidget(separator)
             fields.addWidget(range_widget, 1, column)
-            fields.setColumnStretch(column, 3 if from_key == "event_start" else 2)
+            fields.setColumnStretch(column, 3)
         condition_layout.addLayout(fields)
 
         chat_card = self._card()
@@ -712,19 +719,13 @@ class FourSightDesktopWindow(QMainWindow):
         layout.addLayout(controls)
         return page
 
+    def _reset_event_conditions(self):
+        for editor in self.event_condition_inputs.values():
+            editor.reset()
+
     def _collect_event_conditions(self):
-        values = {key: editor.text().strip() for key, editor in self.event_condition_inputs.items()}
-        conditions = {}
-        if values["event_purpose"]:
-            conditions["event_purpose"] = values["event_purpose"]
-        for key in ("participant_min", "participant_max", "budget_min", "budget_max"):
-            digits = re.sub(r"[^0-9]", "", values[key])
-            if digits and int(digits) > 0:
-                conditions[key] = int(digits)
-        for key in ("event_start", "event_end"):
-            if values[key]:
-                conditions[key] = values[key]
-        return conditions
+        return {key: value for key, editor in self.event_condition_inputs.items()
+                if (value := editor.condition_value()) is not None}
 
     def _build_approval_workspace(self):
         page = QWidget()
@@ -898,7 +899,7 @@ class FourSightDesktopWindow(QMainWindow):
         context_band = QFrame()
         context_band.setObjectName("briefing-context-band")
         context_band.setStyleSheet(
-            f"QFrame#briefing-context-band{{background:#F7EEE8;border:1px solid {BORDER};border-radius:10px;}}"
+            f"QFrame#briefing-context-band{{background:{CANVAS};border:1px solid {BORDER};border-radius:10px;}}"
             "QLabel{background:transparent;border:none;}"
         )
         context_layout = QHBoxLayout(context_band)
@@ -1060,7 +1061,7 @@ class FourSightDesktopWindow(QMainWindow):
         self.calendar_detail_description = QLabel("정보 없음")
         self.calendar_detail_description.setWordWrap(True)
         self.calendar_detail_description.setStyleSheet(
-            f"background:#FCF7F4;color:{INK};padding:12px;border-radius:8px;font-size:12px;"
+            f"background:{CANVAS};color:{INK};padding:12px;border-radius:8px;font-size:12px;"
         )
         detail_layout.addWidget(self.calendar_detail_description)
         related_label = QLabel("관련 기사")
@@ -1071,7 +1072,7 @@ class FourSightDesktopWindow(QMainWindow):
         self.calendar_related_articles.setOpenExternalLinks(True)
         self.calendar_related_articles.setMinimumHeight(150)
         self.calendar_related_articles.setStyleSheet(
-            f"background:#FCF7F4;color:{INK};border:1px solid {BORDER};border-radius:8px;padding:8px;"
+            f"background:{CANVAS};color:{INK};border:1px solid {BORDER};border-radius:8px;padding:8px;"
         )
         self.calendar_news = []
         self._render_calendar_articles([])
@@ -1319,9 +1320,9 @@ class FourSightDesktopWindow(QMainWindow):
         for column in range(2, 8):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
         owner_colors = {
-            "고아름": ("#FFF0EA", "#9C3E2B", "#C84E36"),
-            "권혁": ("#F2E8E4", GREEN_DARK, "#5C352C"),
-            "황길종": ("#FFF5D8", "#745100", "#C99618"),
+            "고아름": ("#EDF4FC", "#315C83", "#385F85"),
+            "권혁": ("#E8EDF5", GREEN_DARK, "#243654"),
+            "황길종": ("#F0F3F8", "#4E6078", "#5C718B"),
         }
         for row, (task, owner, duration, start_week, end_week) in enumerate(PRESENTATION_WBS):
             self.wbs_table.setRowHeight(row, 58)
@@ -1390,7 +1391,7 @@ class FourSightDesktopWindow(QMainWindow):
         self.master_data_tabs.setStyleSheet(
             f"QTabBar#master-data-tab-bar{{background:transparent;border:none;}}"
             f"QTabBar#master-data-tab-bar::tab{{min-height:42px;padding:0 20px;margin-right:4px;background:transparent;color:{MUTED};border:none;border-bottom:3px solid transparent;font-size:13px;font-weight:800;}}"
-            f"QTabBar#master-data-tab-bar::tab:hover{{color:{INK};background:#F7EEE8;}}"
+            f"QTabBar#master-data-tab-bar::tab:hover{{color:{INK};background:{CANVAS};}}"
             f"QTabBar#master-data-tab-bar::tab:selected{{color:{GREEN};background:{SURFACE};border-bottom:3px solid {GREEN};}}"
             f"QStackedWidget#master-data-tab-content{{border-top:1px solid {BORDER};background:transparent;}}"
         )
@@ -1658,7 +1659,7 @@ class FourSightDesktopWindow(QMainWindow):
             label.setStyleSheet(f"background:{GREEN};color:white;padding:11px 14px;border-radius:11px;font-size:12px;")
             alignment = Qt.AlignRight
         else:
-            label.setStyleSheet(f"background:#F7EEEA;color:{INK};padding:11px 14px;border-radius:11px;font-size:12px;")
+            label.setStyleSheet(f"background:{GREEN_SOFT};color:{INK};padding:11px 14px;border-radius:11px;font-size:12px;")
             alignment = Qt.AlignLeft
             self.last_agent_message = label
         row = QHBoxLayout()
@@ -1681,7 +1682,7 @@ class FourSightDesktopWindow(QMainWindow):
             card = QFrame()
             card.setObjectName(f"persona-{persona['id']}")
             card.setStyleSheet(
-                "QFrame{background:#FFFDFC;border:1px solid #E7D2CA;border-radius:12px;}"
+                f"QFrame{{background:{SURFACE};border:1px solid {BORDER};border-radius:12px;}}"
                 "QLabel{border:none;background:transparent;}"
             )
             card_layout = QVBoxLayout(card)
@@ -2078,9 +2079,9 @@ class FourSightDesktopWindow(QMainWindow):
         cover = f"""
         <table width="100%" cellspacing="0" cellpadding="0" style="background:{GREEN_DARK};color:white;">
           <tr><td style="padding:22px 24px;">
-            <span style="font-size:10px;letter-spacing:2px;color:#E8B5A5;">4SIGHT APPROVED PLANNING REPORT</span><br>
+            <span style="font-size:10px;letter-spacing:2px;color:{ON_NAVY_MUTED};">4SIGHT APPROVED PLANNING REPORT</span><br>
             <span style="font-size:27px;font-weight:700;">{escape(plan.get('title', '4Sight 표준 축제기획서'))}</span><br><br>
-            <span style="font-size:11px;color:#F3D9D1;">문서번호 {field('문서번호')} · 승인자 {field('승인자')} · {field('승인 시각')}</span>
+            <span style="font-size:11px;color:{ON_NAVY_TEXT};">문서번호 {field('문서번호')} · 승인자 {field('승인자')} · {field('승인 시각')}</span>
           </td></tr>
         </table>
         <p style="margin:0;"><img src="{report_asset_path(hero_asset['filename']).resolve().as_uri()}" width="500"></p>
@@ -2092,7 +2093,7 @@ class FourSightDesktopWindow(QMainWindow):
           </tr>
         </table>
         <h2 style="color:{GREEN_DARK};margin-top:24px;">REPORT CONTENTS</h2>
-        <table width="100%" cellspacing="0" cellpadding="8" style="background:#FBF6F1;">
+        <table width="100%" cellspacing="0" cellpadding="8" style="background:{CANVAS};">
           <tr><td width="25%"><b>00–03</b><br>컨셉·역할·근거·수요</td><td width="25%"><b>04–06</b><br>프로그램·운영·예산</td><td width="25%"><b>07–09</b><br>위험·성과·승인</td><td width="25%"><b>APPENDIX</b><br>사진·출처</td></tr>
         </table>
         <h2 style="color:{GREEN_DARK};margin-top:24px;">ACTUAL FESTIVAL BENCHMARKS</h2>
@@ -2185,6 +2186,7 @@ def main():
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName("4Sight")
     app.setOrganizationName("4Sight Project")
+    QApplication.setWindowIcon(QIcon(str(BRAND_DIR / "4sight.svg")))
     runtime = Runtime(get_data_dir() / "data" / "foursight.db")
     ensure_demo_briefing(runtime)
     window = FourSightDesktopWindow(runtime)

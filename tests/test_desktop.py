@@ -8,9 +8,9 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint, Qt, QUrl
+from PySide6.QtCore import QDate, QPoint, Qt, QUrl
 from PySide6.QtWebEngineWidgets import QWebEngineView
-from PySide6.QtWidgets import QApplication, QLabel, QTextBrowser, QWidget
+from PySide6.QtWidgets import QApplication, QCalendarWidget, QComboBox, QLabel, QTextBrowser, QWidget
 
 from foursight.app import Runtime
 from foursight.desktop import APP_STYLE, FourSightDesktopWindow, ensure_demo_briefing
@@ -138,10 +138,13 @@ class DesktopAppTest(unittest.TestCase):
             self.assertIn(required, task_text)
         self.assertIn("병렬", self.window.wbs_parallel_rule.text())
 
-    def test_native_app_uses_a_festival_editorial_tone_not_procurement_green(self):
-        self.assertIn("#B44932", APP_STYLE)
-        self.assertIn("#FBF6F1", APP_STYLE)
-        self.assertNotIn("#167A56", APP_STYLE)
+    def test_native_app_uses_reference_navy_and_white_palette(self):
+        self.assertIn("QFrame#sidebar { background: #1A2335", APP_STYLE)
+        self.assertIn("#F4F6F9", APP_STYLE)
+        self.assertIn("#35435C", APP_STYLE)
+        self.assertIn("QFrame.card { background: #FFFFFF", APP_STYLE)
+        self.assertNotIn("#B44932", APP_STYLE)
+        self.assertNotIn("#B44932", self.window.event_condition_inputs["event_purpose"].styleSheet())
 
     def test_conversation_orchestrator_dominates_main_workspace(self):
         self.window.navigation.setCurrentRow(0)
@@ -170,7 +173,7 @@ class DesktopAppTest(unittest.TestCase):
 
         self.assertIsNotNone(run_panel)
         self.assertIsNotNone(workflow)
-        self.assertLessEqual(purpose.width(), int(participant_min.width() * 1.35))
+        self.assertLessEqual(purpose.width(), participant_min.parentWidget().width())
         self.assertLessEqual(run_panel.width(), int(workflow.width() * 0.45))
 
         self.window._morning_failed("테스트 오류")
@@ -191,13 +194,20 @@ class DesktopAppTest(unittest.TestCase):
         )
         self.assertEqual(self.window._collect_event_conditions(), {})
 
-        self.window.event_condition_inputs["event_purpose"].setText("지역 상권 활성화")
-        self.window.event_condition_inputs["participant_min"].setText("200명")
-        self.window.event_condition_inputs["participant_max"].setText("300명")
-        self.window.event_condition_inputs["budget_min"].setText("8,000,000원")
-        self.window.event_condition_inputs["budget_max"].setText("12,000,000원")
-        self.window.event_condition_inputs["event_start"].setText("2027-05-01")
-        self.window.event_condition_inputs["event_end"].setText("2027-05-03")
+        for key, text in (
+            ("event_purpose", "지역 상권 활성화"), ("participant_min", "200명"),
+            ("participant_max", "300명"), ("budget_min", "800만원"), ("budget_max", "1200만원"),
+        ):
+            editor = self.window.event_condition_inputs[key]
+            self.assertIsInstance(editor, QComboBox)
+            index = editor.findText(text)
+            self.assertGreater(index, 0)
+            editor.setCurrentIndex(index)
+        for key, day in (("event_start", 1), ("event_end", 3)):
+            editor = self.window.event_condition_inputs[key]
+            calendar = editor.findChild(QCalendarWidget)
+            self.assertIsNotNone(calendar)
+            calendar.clicked.emit(QDate(2027, 5, day))
 
         self.assertEqual(
             self.window._collect_event_conditions(),
@@ -213,6 +223,30 @@ class DesktopAppTest(unittest.TestCase):
         )
         conditions = self.window.findChild(QWidget, "event-condition-card")
         self.assertTrue(self.window.findChild(QWidget, "orchestrator-workspace").isAncestorOf(conditions))
+        self.window.event_condition_inputs["budget_min"].setEditText("8,500,000원")
+        self.assertEqual(self.window._collect_event_conditions()["budget_min"], 8_500_000)
+        conditions.findChild(QWidget, "event-condition-reset").click()
+        self.assertEqual(self.window._collect_event_conditions(), {})
+
+    def test_event_condition_manual_values_are_preserved(self):
+        inputs = self.window.event_condition_inputs
+        self.assertTrue(inputs["event_purpose"].isEditable())
+        inputs["event_purpose"].setEditText("전통시장 야간 문화행사")
+        inputs["budget_min"].setEditText("850만원")
+        inputs["participant_min"].setEditText("-150")
+        self.assertEqual(self.window._collect_event_conditions(), {
+            "event_purpose": "전통시장 야간 문화행사", "budget_min": 8_500_000,
+        })
+
+    def test_budget_input_preserves_won_prefix_and_space_grouping(self):
+        inputs = self.window.event_condition_inputs
+        for formatted in ("₩8,500,000", "8 500 000", "8\u00a0500\u00a0000원"):
+            with self.subTest(formatted=formatted):
+                inputs["budget_min"].setEditText(formatted)
+                inputs["budget_max"].setEditText("₩12,000,000")
+                self.assertEqual(self.window._collect_event_conditions(), {
+                    "budget_min": 8_500_000, "budget_max": 12_000_000,
+                })
 
     def test_team_roles_have_a_dedicated_sidebar_icon_and_download_workspace(self):
         self.window.resize(1180, 720)
