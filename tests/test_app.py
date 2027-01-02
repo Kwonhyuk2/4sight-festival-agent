@@ -41,7 +41,9 @@ class AppControllerTest(unittest.TestCase):
                     }
                 )
 
-                self.assertEqual(unchanged, original)
+                self.assertNotIn("budget", unchanged)
+                self.assertNotIn("region", unchanged)
+                self.assertEqual(unchanged["capacity_per_session"], 0)
                 self.assertEqual(runtime.default_input["request"], original)
                 self.assertEqual(request["event_purpose"], "지역 상권 활성화")
                 self.assertEqual(request["theme"], "지역 상권 활성화")

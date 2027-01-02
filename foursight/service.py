@@ -1,5 +1,6 @@
+from collections import Counter
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from .database import Database
 from .forecast import DemandForecaster
@@ -12,6 +13,15 @@ def kst_timezone():
 
 
 KST = kst_timezone()
+
+
+def missing_collection_evidence(payload):
+    return bool(payload.get("source_errors") and not payload.get("news") and not payload.get("festivals"))
+
+
+def ambiguous_festival_names(festivals):
+    counts = Counter(str(row.get("name") or "").strip() for row in festivals)
+    return {name for name, count in counts.items() if name and count > 1}
 
 
 class FestivalAgentService:
@@ -65,6 +75,7 @@ class FestivalAgentService:
         request: Dict[str, Any] = None,
         analogs: List[Dict[str, Any]] = None,
         source_errors: Dict[str, Any] = None,
+        verified_at: Optional[str] = None,
     ) -> Dict[str, Any]:
         festivals = festivals or []
         analogs = analogs or []
@@ -78,7 +89,7 @@ class FestivalAgentService:
             "budget": 5_000_000,
         }
         data_mode = "demo" if request.get("data_mode") == "demo" else "live"
-        now = datetime.now(KST).isoformat(timespec="seconds")
+        now = verified_at or datetime.now(KST).isoformat(timespec="seconds")
         title_prefix = "[시연용] " if data_mode == "demo" else ""
         title = f"{title_prefix}4Sight 아침 브리핑 · {now[:10]}"
         forecast = self.forecaster.predict(request, analogs)
@@ -105,6 +116,23 @@ class FestivalAgentService:
             "agents": agents,
             "source_errors": source_errors,
         }
+        if verified_at:
+            payload["verified_at"] = verified_at
+            title = f"4Sight 공식 일정·뉴스 검증 브리핑 · {verified_at[:10]}"
+            cursor = self.db.execute(
+                "INSERT INTO briefings(created_at, status, title, summary, payload) "
+                "SELECT ?, 'pending', ?, ?, ? WHERE NOT EXISTS "
+                "(SELECT 1 FROM briefings WHERE julianday(created_at) >= julianday(?) "
+                "AND COALESCE(json_extract(payload, '$.data_mode'), 'live') <> 'demo' "
+                "AND json_array_length(payload, '$.festivals') > 0)",
+                (now, title, summary, self.db.encode(payload), verified_at),
+            )
+            if cursor.rowcount and cursor.lastrowid is not None:
+                return self.get_briefing(cursor.lastrowid)
+            existing = self.latest_briefing()
+            if existing is not None:
+                return existing
+            raise RuntimeError("검증 브리핑 저장 결과를 확인할 수 없습니다.")
         cursor = self.db.execute(
             "INSERT INTO briefings(created_at, status, title, summary, payload) VALUES (?, 'pending', ?, ?, ?)",
             (now, title, summary, self.db.encode(payload)),
@@ -119,11 +147,23 @@ class FestivalAgentService:
         return row
 
     def latest_briefing(self):
-        row = self.db.one("SELECT id FROM briefings ORDER BY id DESC LIMIT 1")
-        return self.get_briefing(row["id"]) if row else None
+        briefings = self.list_briefings()
+        return briefings[0] if briefings else None
 
     def list_briefings(self):
-        return [self.get_briefing(row["id"]) for row in self.db.all("SELECT id FROM briefings ORDER BY id DESC")]
+        briefings = self.db.all("SELECT * FROM briefings ORDER BY id DESC")
+        for row in briefings:
+            row["payload"] = self.db.decode(row["payload"])
+        if briefings:
+            # Keep usable live evidence current even if a bundled snapshot was never needed.
+            latest = briefings[0]["payload"]
+            if latest.get("data_mode") == "demo" or missing_collection_evidence(latest):
+                for index, row in enumerate(briefings[1:], 1):
+                    payload = row["payload"]
+                    if payload.get("data_mode") != "demo" and payload.get("festivals"):
+                        briefings.insert(0, briefings.pop(index))
+                        break
+        return briefings
 
     def list_plans(self):
         return self.db.all("SELECT * FROM plans ORDER BY id DESC")
@@ -143,6 +183,8 @@ class FestivalAgentService:
                 selected_names.append(selected_name)
         if any(selected_name not in available for selected_name in selected_names):
             raise ValueError("수집된 축제 검색 결과에서 선택해 주세요.")
+        if ambiguous_festival_names(festivals).intersection(selected_names):
+            raise ValueError("동명 축제가 여러 건이라 승인 대상을 구분할 수 없습니다.")
         briefing["payload"]["selected_festival_names"] = selected_names
         briefing["payload"].pop("selected_festival_name", None)
         self.db.execute(
@@ -161,10 +203,14 @@ class FestivalAgentService:
         briefing = self.get_briefing(briefing_id)
         if briefing["status"] == "approved":
             return briefing
+        if missing_collection_evidence(briefing["payload"]):
+            raise ValueError("수집 실패로 검토할 근거가 없습니다. 자료를 다시 수집해 주세요.")
         festivals = briefing["payload"].get("festivals") or []
         selected_names = briefing["payload"].get("selected_festival_names") or []
         if not selected_names and briefing["payload"].get("selected_festival_name"):
             selected_names = [briefing["payload"]["selected_festival_name"]]
+        if ambiguous_festival_names(festivals).intersection(selected_names):
+            raise ValueError("동명 축제가 여러 건이라 승인 대상을 구분할 수 없습니다.")
         if len(festivals) > 1 and not selected_names:
             raise ValueError("승인할 축제를 선택한 뒤 승인해 주세요.")
         now = datetime.now(KST).isoformat(timespec="seconds")
@@ -242,8 +288,31 @@ class FestivalAgentService:
             if payload.get("data_mode") == "demo"
             else ""
         )
+        verified_at = payload.get("verified_at")
+        benchmark_section = ""
+        if verified_at:
+            selected_rows = [row for row in festivals if row.get("name") in selected_festival_names]
+            if len(festivals) == 1 and not selected_festival_names:
+                selected_rows = festivals
+                selected_festival_name = festivals[0]["name"]
+            ids = {row["festival_id"] for row in selected_rows}
+            news = [item for item in news if ids.intersection(item.get("related_festival_ids", []))]
+            benchmark_section = (
+                "### 공식 발표 일정과 운영 벤치마크\n\n"
+                f"자료 확인 시점: {verified_at.replace('T', ' ')}. 아래는 비교 축제의 발표 일정이며, 본 기획의 실행 일정은 미정입니다.\n\n"
+            )
+            for row in selected_rows:
+                benchmark_section += (
+                    f"- **{row['name']}** · {row['start_date']} ~ {row['end_date']} · {row['venue']} · {row['organizer']}\n"
+                    f"  - 공식 발표: [{row['description']}]({row['source_url']})\n"
+                    f"  - 기획 반영 제안: {row['planning_note']}\n"
+                )
+                for document in row.get("documents", []):
+                    benchmark_section += f"  - [{document['title']}]({document['url']})\n"
+            benchmark_section += "\n"
         sources = "\n".join(
-            f"- {item.get('source', '출처 미상')}: {item.get('link') or item.get('source_url') or '링크 정보 없음'}"
+            (f"- [{item['title']}]({item['link']}) · {item['source']} · {item['published_at'][:10]} — {item['summary']}"
+             if verified_at else f"- {item.get('source', '출처 미상')}: {item.get('link') or item.get('source_url') or '링크 정보 없음'}")
             for item in news
         ) or "- 뉴스 출처 없음"
         return (
@@ -273,6 +342,7 @@ class FestivalAgentService:
             + f"| 시장·뉴스 | {len(news)}건 | 환경·이슈 파악 |\n"
             + f"| 공공 축제·행사 | {len(festivals)}건 | 일정·장소 참고 |\n"
             + f"| 프로그램 실제 참여 | {len(analogs)}건 | 수요 범위 산정 |\n\n"
+            + benchmark_section
             + "## 3. 수요·수용 계획\n\n"
             + "| 관리 항목 | 기준 |\n|---|---|\n"
             + f"| 예상 참여 범위 | {demand_text} |\n| 기준 수요 | {point_text} |\n"
@@ -332,6 +402,8 @@ class FestivalAgentService:
         existing = self.db.one("SELECT * FROM plans WHERE briefing_id = ?", (briefing_id,))
         if existing:
             return existing
+        if missing_collection_evidence(briefing["payload"]):
+            raise ValueError("수집 실패로 검토할 근거가 없어 기획서를 만들 수 없습니다.")
         now = datetime.now(KST).isoformat(timespec="seconds")
         request = briefing["payload"].get("request", {})
         title_prefix = "[시연용] " if briefing["payload"].get("data_mode") == "demo" else ""

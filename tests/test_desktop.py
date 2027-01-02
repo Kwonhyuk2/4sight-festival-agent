@@ -3,6 +3,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
@@ -49,19 +50,67 @@ class DesktopAppTest(unittest.TestCase):
         self.runtime.database.close()
         self.tempdir.cleanup()
 
+    def test_verified_clips_and_schedule_share_the_pending_briefing(self):
+        self.runtime.database.execute("UPDATE briefings SET created_at = ?", ("2026-12-31",))
+        briefing = self.runtime.ensure_verified_snapshot()
+        self.window.refresh_state()
+        self.window.navigation.setCurrentIndex(1)
+        self.app.processEvents()
+        self.window.calendar_widget.set_period(date(2027, 1, 1), date(2027, 1, 31))
+        calendar = self.window.calendar_widget
+        self.assertEqual(len(calendar.result_rows), 3)
+        self.assertEqual(calendar.overlap_days, 24)
+        event = next(row for row in calendar.result_rows if row["festival_id"] == "pyeongchang-trout-2027")
+        calendar.select_festival(event)
+        details = self.window.calendar_related_articles.toHtml()
+        self.assertIn("idxno=71301", details)
+        self.assertIn("bo_no=72", details)
+        self.assertNotIn("idxno=71065", details)
+        self.assertIn("2027-02-09", self.window.calendar_detail_period.text())
+        self.assertIn("공식 일정·뉴스 검증 브리핑", self.window.snapshot_title.text())
+        self.assertEqual(self.window.approval_festival_table.rowCount(), 3)
+        self.assertEqual(self.window.approval_news_table.rowCount(), 3)
+        self.assertFalse(self.window.create_plan_button.isEnabled())
+        self.assertEqual(self.runtime.service.get_briefing(briefing["id"])["status"], "pending")
+
+    def test_duplicate_names_still_link_news_by_edition_id_in_both_scopes(self):
+        rows = [{"name": "동명 겨울축제", "id": "shared", "festival_id": key, "start_date": "2027-01-08", "end_date": "2027-01-09"}
+                for key in ("east", "west")]
+        news = [{"title": "동명 겨울축제 동부 기사", "link": "https://example.test/east", "related_festival_ids": ["east"]},
+                {"title": "동명 겨울축제 서부 기사", "link": "https://example.test/west", "related_festival_ids": ["west"]},
+                {"title": "동명 겨울축제 회차 미상", "link": "https://example.test/unknown"}]
+        self.runtime.service.create_briefing(news=news, festivals=rows)
+        self.window.refresh_state()
+        for scope in range(2):
+            if scope:
+                self.runtime.service.create_briefing(news=[])
+                self.window.refresh_state()
+                self.window.calendar_widget.scope_choice.setCurrentIndex(1)
+            self.assertEqual(self.window._related_news_for_festival(rows[0]), news[:1])
+            self.assertEqual(self.window._related_news_for_festival(rows[1]), news[1:2])
+
+    def test_next_month_keeps_selected_multi_month_range(self):
+        widget = self.window.calendar_widget
+        widget.set_festivals([{"name": "겨울축제", "start_date": "2027-01-25", "end_date": "2027-02-09"}])
+        period = date(2027, 1, 25), date(2027, 2, 2)
+        widget.set_period(*period)
+        widget.change_month(1)
+        self.assertEqual(widget.current_month, date(2027, 2, 1))
+        self.assertEqual(widget.active_period, period)
+
     def test_native_app_starts_with_orchestrator_and_separate_approval_workspace(self):
         self.assertEqual(self.window.objectName(), "foursight-desktop-app")
-        self.assertEqual(self.window.navigation.count(), 7)
-        self.assertEqual(self.window.workspace.count(), 7)
+        self.assertEqual(self.window.navigation.count(), 6)
+        self.assertEqual(self.window.workspace.count(), 6)
         self.assertEqual(self.window.workspace.currentIndex(), 0)
         self.assertEqual(self.window.workspace.widget(0).objectName(), "orchestrator-workspace")
         self.assertEqual(self.window.workspace.widget(1).objectName(), "approval-workspace")
         self.assertEqual(self.window.page_title.text(), "대화형 축제 오케스트레이터")
         self.assertEqual(
-            [self.window.navigation.item(index).text() for index in range(7)],
-            ["오케스트레이터", "검토·승인", "축제 캘린더", "승인 기획서", "기준정보 설정", "팀 R&R", "발표 WBS"],
+            [self.window.navigation.tabText(index).replace("&&", "&") for index in range(6)],
+            ["오케스트레이터", "축제 탐색·승인", "승인 기획서", "기준정보 설정", "팀 R&R", "발표 WBS"],
         )
-        self.assertTrue(all(not self.window.navigation.item(index).icon().isNull() for index in range(7)))
+        self.assertTrue(all(not self.window.navigation.tabIcon(index).isNull() for index in range(6)))
         self.assertFalse(self.window.refresh_button.icon().isNull())
         self.assertTrue(self.window.findChild(QWidget, "orchestrator-workspace").isAncestorOf(self.window.run_button))
         self.assertTrue(self.window.findChild(QWidget, "approval-workspace").isAncestorOf(self.window.approve_button))
@@ -69,14 +118,16 @@ class DesktopAppTest(unittest.TestCase):
         self.assertIsNotNone(self.window.findChild(object, "orchestrator-workspace"))
         self.assertIsNotNone(self.window.findChild(object, "approval-workspace"))
         self.assertIsNone(self.window.findChild(object, "briefing-workspace"))
-        self.assertIsNotNone(self.window.findChild(object, "calendar-workspace"))
+        combined = self.window.workspace.widget(1)
+        assert combined is not None
+        self.assertTrue(combined.isAncestorOf(self.window.calendar_widget))
         self.assertIsNotNone(self.window.findChild(object, "planning-workspace"))
         self.assertIsNotNone(self.window.findChild(object, "persona-settings-workspace"))
         self.assertIsNotNone(self.window.findChild(object, "team-roles-workspace"))
         self.assertIsNotNone(self.window.findChild(object, "presentation-wbs-workspace"))
 
     def test_presentation_wbs_keeps_all_three_people_parallel_until_january_30(self):
-        self.window.navigation.setCurrentRow(6)
+        self.window.navigation.setCurrentIndex(5)
         self.app.processEvents()
         self.assertEqual(self.window.page_title.text(), "1월 30일 최종 발표 WBS")
         self.assertEqual(self.window.workspace.currentWidget().objectName(), "presentation-wbs-workspace")
@@ -140,29 +191,39 @@ class DesktopAppTest(unittest.TestCase):
         self.assertIn("병렬", self.window.wbs_parallel_rule.text())
 
     def test_native_app_uses_reference_navy_and_white_palette(self):
-        self.assertIn("QFrame#sidebar { background: #1A2335", APP_STYLE)
+        self.assertIn("QFrame#top-navigation { background: #101C36", APP_STYLE)
         self.assertIn("#F4F6F9", APP_STYLE)
         self.assertIn("#35435C", APP_STYLE)
         self.assertIn("QFrame.card { background: #FFFFFF", APP_STYLE)
         self.assertNotIn("#B44932", APP_STYLE)
         self.assertNotIn("#B44932", self.window.event_condition_inputs["event_purpose"].styleSheet())
 
-    def test_festiq_logo_fits_sidebar_above_navigation(self):
+    def test_single_horizontal_header_stays_in_place_across_all_pages(self):
         self.window.resize(1180, 720)
         self.window.show()
         self.app.processEvents()
-        sidebar = self.window.findChild(QWidget, "sidebar")
-        assert sidebar is not None
-        logo = sidebar.findChild(QLabel, "festiq-logo")
+        header = self.window.findChild(QWidget, "top-navigation")
+        self.assertIsNotNone(header)
+        assert header is not None
+        self.assertIsNone(self.window.findChild(QWidget, "sidebar"))
+        logo = header.findChild(QLabel, "festiq-logo")
         assert logo is not None
         self.assertEqual(logo.accessibleName(), "FestiQ — Four perspectives, one decision")
         self.assertFalse(logo.pixmap().isNull())
         self.assertTrue(logo.pixmap().hasAlphaChannel())
-        self.assertLess(logo.geometry().right(), sidebar.width())
-        self.assertLess(logo.geometry().bottom(), self.window.navigation.y())
+        nav = self.window.navigation
+        self.assertLess(logo.geometry().right(), nav.x())
+        original = header.geometry()
+        for index in (1, 2, 3, 4, 5, 0):
+            nav.setCurrentIndex(index)
+            self.app.processEvents()
+            self.assertEqual(self.window.workspace.currentIndex(), index)
+            self.assertTrue(header.isVisible())
+            self.assertEqual(header.geometry(), original)
+            self.assertLess(nav.tabRect(index).right(), nav.width())
 
     def test_conversation_orchestrator_dominates_main_workspace(self):
-        self.window.navigation.setCurrentRow(0)
+        self.window.navigation.setCurrentIndex(0)
         self.window.resize(1440, 900)
         self.window.show()
         self.app.processEvents()
@@ -176,7 +237,7 @@ class DesktopAppTest(unittest.TestCase):
         self.assertGreaterEqual(chat.width(), int(page.width() * 0.9))
 
     def test_event_purpose_and_new_briefing_controls_match_neighboring_proportions(self):
-        self.window.navigation.setCurrentRow(0)
+        self.window.navigation.setCurrentIndex(0)
         self.window.resize(1440, 900)
         self.window.show()
         self.app.processEvents()
@@ -267,7 +328,7 @@ class DesktopAppTest(unittest.TestCase):
         self.window.resize(1180, 720)
         self.window.show()
         with patch("foursight.desktop.QDesktopServices.openUrl") as open_url:
-            self.window.navigation.setCurrentRow(5)
+            self.window.navigation.setCurrentIndex(4)
             self.app.processEvents()
             open_url.assert_not_called()
         self.assertIsNone(self.window.findChild(QTextBrowser, "team-role-summary"))
@@ -279,8 +340,8 @@ class DesktopAppTest(unittest.TestCase):
         self.assertEqual(Path(role_map.url().toLocalFile()), self.window.team_role_map_path)
         self.assertIsNone(self.window.findChild(QWidget, "team-role-open-button"))
         self.assertIsNotNone(self.window.findChild(QWidget, "team-role-pdf-button"))
-        last_item_rect = self.window.navigation.visualItemRect(self.window.navigation.item(5))
-        self.assertLess(last_item_rect.bottom(), self.window.navigation.viewport().height())
+        last_item_rect = self.window.navigation.tabRect(5)
+        self.assertLess(last_item_rect.right(), self.window.navigation.width())
         self.assertTrue(self.window.team_role_map_path.exists())
         self.assertTrue(self.window.team_role_map_pdf_path.exists())
 
@@ -296,7 +357,8 @@ class DesktopAppTest(unittest.TestCase):
             self.assertIn(f"--{name}: {color.lower()};", html)
 
     def test_approval_workspace_is_a_review_dashboard_not_a_single_chart(self):
-        self.window.navigation.setCurrentRow(1)
+        self.window.navigation.setCurrentIndex(1)
+        self.window.festival_tabs.setCurrentIndex(1)
         self.window.resize(1440, 900)
         self.window.show()
         self.window.refresh_state()
@@ -318,7 +380,7 @@ class DesktopAppTest(unittest.TestCase):
         self.assertEqual(actuals.styleSheet(), news.styleSheet())
 
     def test_approval_workspace_allows_multiple_candidates_and_opens_related_sources(self):
-        self.window.navigation.setCurrentRow(1)
+        self.window.navigation.setCurrentIndex(1)
         self.window.refresh_state()
         self.app.processEvents()
 
@@ -389,7 +451,7 @@ class DesktopAppTest(unittest.TestCase):
         self.window.refresh_state()
         self.window.create_plan()
         self.app.processEvents()
-        self.assertEqual(self.window.navigation.currentRow(), 3)
+        self.assertEqual(self.window.navigation.currentIndex(), 2)
         self.assertEqual(self.window.workspace.currentWidget().objectName(), "planning-workspace")
 
     def test_new_desktop_install_starts_with_one_offline_demo_briefing(self):
@@ -458,7 +520,7 @@ class DesktopAppTest(unittest.TestCase):
         self.app.processEvents()
         self.assertLess(
             self.window.calendar_widget.controls_bar.geometry().bottom(),
-            self.window.calendar_widget.day_cells[0].geometry().top(),
+            self.window.calendar_widget.day_cells[0].mapTo(self.window.calendar_widget, QPoint()).y(),
         )
 
         self.window.calendar_widget.select_festival(rows[1])
@@ -473,6 +535,167 @@ class DesktopAppTest(unittest.TestCase):
         self.window._clear_state()
         self.assertEqual(self.window.calendar_detail_title.text(), "축제를 선택해 주세요")
         self.assertIn("정보 없음", self.window.calendar_detail_location.text())
+
+    def test_calendar_filters_and_overlap_in_list_view(self):
+        calendar = self.window.calendar_widget
+        calendar.set_festivals([
+            {"name": "봄 축제", "start_date": "2026-04-30", "end_date": "2026-05-03", "address": "서울"},
+            {"name": "봄 음악회", "start_date": "2026-05-03", "end_date": "2026-05-04", "address": "서울"},
+            {"name": "여름 축제", "start_date": "2026-06-01", "address": "부산"},
+        ])
+        calendar.year_choice.setCurrentIndex(calendar.year_choice.findData(2026))
+        calendar.month_choice.setCurrentIndex(calendar.month_choice.findData(5))
+        self.assertEqual(calendar.current_month, date(2026, 5, 1))
+        calendar.set_period(date(2026, 5, 2), date(2026, 5, 4))
+        self.assertEqual([r["name"] for r in calendar.result_rows], ["봄 축제", "봄 음악회"])
+        self.assertEqual(calendar.overlap_days, 1)
+        calendar.list_button.click()
+        self.assertEqual(calendar.results_list.count(), 2)
+        calendar.query.setText("음악회")
+        self.assertEqual(calendar.results_list.count(), 1)
+        self.assertEqual(calendar.overlap_days, 0)
+        calendar.change_month(1)
+        self.assertIsNone(calendar.selected_period)
+        calendar.go_to_today()
+        self.assertEqual(calendar.current_month, date.today().replace(day=1))
+
+    def test_search_completion_opens_combined_results_without_approving(self):
+        self.window._morning_completed({"summary": "완료"})
+        self.assertEqual(self.window.navigation.currentIndex(), 1)
+        self.assertEqual(self.window.festival_tabs.currentIndex(), 0)
+        self.assertFalse(self.window.create_plan_button.isEnabled())
+        latest = self.runtime.service.latest_briefing()
+        assert latest is not None
+        self.assertEqual(latest["status"], "pending")
+
+    def test_calendar_candidate_is_explicit_and_archive_is_read_only(self):
+        row = self.window.calendar_widget.result_rows[0]
+        self.window.calendar_widget.select_festival(row)
+        self.assertTrue(self.window.calendar_add_candidate.isEnabled())
+        self.window.calendar_add_candidate.click()
+        self.assertEqual(self.window.festival_tabs.currentIndex(), 1)
+        latest = self.runtime.service.latest_briefing()
+        assert latest is not None
+        self.assertEqual(latest["payload"]["selected_festival_names"], [row["name"]])
+        self.assertEqual(latest["status"], "pending")
+        self.assertFalse(self.window.create_plan_button.isEnabled())
+
+        previous = self.briefing["payload"]["festivals"][0]
+        new = dict(previous, start_date="2030-03-02", end_date="2030-03-04")
+        self.runtime.service.create_briefing([], [new], self.runtime.default_input["request"], [])
+        self.window.refresh_state()
+        calendar = self.window.calendar_widget
+        calendar.scope_choice.setCurrentIndex(1)
+        calendar.select_festival(previous)
+        self.assertFalse(self.window.calendar_add_candidate.isEnabled())
+        self.assertNotIn(new, calendar.festivals)
+
+    def test_calendar_summaries_show_attributed_photo_or_labeled_illustration(self):
+        calendar = self.window.calendar_widget
+        calendar.set_festivals([
+            {"name": "서울빛초롱축제", "start_date": "2026-05-01"},
+            {"name": "다른 축제", "start_date": "2026-05-02"},
+        ])
+        calendar.set_period(date(2026, 5, 1), date(2026, 5, 2))
+        results = self.window.calendar_result_list
+        photos = {}
+        for i in range(results.count()):
+            item = results.item(i)
+            card = results.itemWidget(item)
+            assert card is not None
+            thumb = card.findChild(QLabel, "festival-thumbnail")
+            assert thumb is not None
+            self.assertFalse(thumb.pixmap().isNull())
+            photos[item.data(Qt.ItemDataRole.UserRole)["name"]] = thumb.toolTip()
+        self.assertIn("CC BY-SA 2.0", photos["서울빛초롱축제"])
+        self.assertIn("2014", photos["서울빛초롱축제"])
+        self.assertIn("일러스트", photos["다른 축제"])
+
+    def test_calendar_and_results_fit_minimum_window(self):
+        self.window.navigation.setCurrentIndex(1)
+        self.window.resize(1180, 720)
+        self.window.show()
+        self.app.processEvents()
+        calendar = self.window.calendar_widget
+        self.assertTrue(calendar.results_list.isHidden())
+        self.assertTrue(calendar.day_cells[-1].isVisible())
+        self.assertLess(calendar.day_cells[-1].mapTo(self.window, calendar.day_cells[-1].rect().bottomRight()).y(), 720)
+        right = self.window.calendar_result_list
+        self.assertLess(right.mapTo(self.window, right.rect().bottomRight()).x(), 1180)
+
+    def test_multiday_festival_uses_one_continuous_bar_per_week(self):
+        from PySide6.QtWidgets import QToolButton
+
+        widget = self.window.calendar_widget
+        widget.set_festivals([{"name": "연속 축제", "start_date": "2026-05-01", "end_date": "2026-05-04"}])
+        widget.set_period(date(2026, 5, 1), date(2026, 5, 5))
+        bars = widget.findChildren(QToolButton, "festival-span")
+        self.assertEqual(len(bars), 2)
+        self.assertEqual([widget.grid.getItemPosition(widget.grid.indexOf(bar))[3] for bar in bars], [2, 2])
+
+    def test_period_excludes_outside_events_from_calendar_chips(self):
+        from PySide6.QtWidgets import QToolButton
+
+        calendar = self.window.calendar_widget
+        calendar.set_festivals([{"name": "늦봄 행사", "start_date": "2026-05-20"}])
+        calendar.set_period(date(2026, 5, 1), date(2026, 5, 1))
+        self.assertFalse(any(button.text() == "늦봄 행사" for button in calendar.findChildren(QToolButton)))
+
+    def test_archive_evidence_comes_from_the_selected_edition_snapshot(self):
+        service = self.runtime.service
+        request = self.runtime.default_input["request"]
+        editions = [{"name": "봄 축제", "start_date": f"{year}-05-01"} for year in (2024, 2025)]
+        for year, row in zip((2024, 2025), editions):
+            service.create_briefing([{"title": f"{year}년 봄 축제 공지", "related_festivals": ["봄 축제"]}], [row], request, [])
+        service.create_briefing([], [], request, [])
+        self.window.refresh_state()
+        self.window.calendar_widget.scope_choice.setCurrentIndex(1)
+        self.window.calendar_widget.select_festival(editions[0])
+        articles = self.window.calendar_related_articles.toPlainText()
+        self.assertIn("2024년 봄 축제 공지", articles)
+        self.assertNotIn("2025년 봄 축제 공지", articles)
+
+    def test_archive_keeps_identical_venue_labels_separate_by_id_and_address(self):
+        service = self.runtime.service
+        request = self.runtime.default_input["request"]
+        base = {"name": "봄 축제", "start_date": "2025-05-01", "venue": "시민광장"}
+        editions = [dict(base, id="a", address="서울"), dict(base, id="b", address="서울"),
+                    dict(base, id="a", address="부산")]
+        for index, row in enumerate(editions):
+            service.create_briefing([{"title": f"자료 {index}", "related_festivals": [row["name"]]}], [row], request, [])
+        service.create_briefing([], [], request, [])
+        self.window.refresh_state()
+        widget = self.window.calendar_widget
+        widget.scope_choice.setCurrentIndex(1)
+        widget.set_period(date(2025, 5, 1), date(2025, 5, 1))
+        self.assertEqual(len(widget.result_rows), 3)
+        for results in (widget.results_list, self.window.calendar_result_list):
+            labels = {}
+            for index in range(results.count()):
+                item = results.item(index)
+                record = item.data(Qt.ItemDataRole.UserRole)
+                if record.get("name") == base["name"] and record.get("id"):
+                    labels[(record["id"], record["address"])] = item.text()
+            self.assertEqual(len(set(labels.values())), 3)
+            for (festival_id, address), label in labels.items():
+                self.assertIn(f"ID: {festival_id}", label)
+                self.assertIn(address, label)
+        for index, row in enumerate(editions):
+            widget.select_festival(row)
+            self.assertIn(f"자료 {index}", self.window.calendar_related_articles.toPlainText())
+            for other in set(range(3)) - {index}:
+                self.assertNotIn(f"자료 {other}", self.window.calendar_related_articles.toPlainText())
+
+    def test_same_name_editions_cannot_be_implicitly_selected_together(self):
+        service = self.runtime.service
+        rows = [{"name": "봄 축제", "start_date": f"{year}-05-01"} for year in (2026, 2027)]
+        briefing = service.create_briefing([], rows, self.runtime.default_input["request"], [])
+        self.window.refresh_state()
+        self.window.calendar_widget.select_festival(rows[1])
+        self.assertFalse(self.window.calendar_add_candidate.isEnabled())
+        self.assertFalse(any(check.isEnabled() for check in self.window.recommendation_radios))
+        with self.assertRaisesRegex(ValueError, "동명"):
+            service.set_briefing_festival_selection(briefing["id"], ["봄 축제"])
 
     def test_calendar_replaces_pre_show_cells_without_overlay(self):
         calendar = FestivalCalendarWidget()
@@ -641,7 +864,7 @@ raise SystemExit(0 if not image.isNull() else 2)
             self.assertIn(rank, combined)
 
     def test_persona_settings_screen_edits_and_saves_master_data(self):
-        self.window.navigation.setCurrentRow(4)
+        self.window.navigation.setCurrentIndex(3)
         self.app.processEvents()
 
         self.assertEqual(self.window.workspace.currentWidget().objectName(), "persona-settings-workspace")
@@ -671,7 +894,7 @@ raise SystemExit(0 if not image.isNull() else 2)
         )
 
     def test_user_preference_tab_saves_six_answers_and_shows_ranked_personas(self):
-        self.window.navigation.setCurrentRow(4)
+        self.window.navigation.setCurrentIndex(3)
         self.window.master_data_tabs.setCurrentIndex(0)
         self.app.processEvents()
 

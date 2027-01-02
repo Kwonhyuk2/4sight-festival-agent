@@ -16,7 +16,7 @@ from .collectors import FestivalCollector, NewsCollector
 from .database import Database
 from .morning import run_morning_briefing
 from .orchestrator import ConversationOrchestrator
-from .paths import default_input_path, get_data_dir, web_index_path
+from .paths import default_input_path, get_data_dir, package_root, web_index_path
 from .scheduler import DailyScheduler
 from .service import FestivalAgentService
 
@@ -125,8 +125,18 @@ class Runtime:
         self.controller = AppController(self.service)
         self.default_input = json.loads(default_input_path().read_text(encoding="utf-8"))
 
+    def ensure_verified_snapshot(self):
+        path = package_root() / "resources" / "data" / "verified_snapshot.json"
+        if path.is_file():
+            snapshot = json.loads(path.read_text(encoding="utf-8"))
+            return self.service.create_briefing(
+                news=snapshot["news"], festivals=snapshot["festivals"],
+                request=snapshot["request"], verified_at=snapshot["verified_at"],
+            )
+        return self.service.latest_briefing()
+
     def build_morning_request(self, event_conditions: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        request = dict(self.default_input["request"])
+        request = {"theme": "지역 문화 체험", "target_audience": "미정", "capacity_per_session": 0, "sessions": 0}
         conditions = event_conditions or {}
         purpose = str(conditions.get("event_purpose") or "").strip()
         participant_min = conditions.get("participant_min")
@@ -162,9 +172,9 @@ class Runtime:
         return run_morning_briefing(
             self.service,
             NewsCollector(),
-            self.default_input["festivals"],
+            [],
             request,
-            self.default_input["analogs"],
+            [],
             festival_collector=FestivalCollector(),
         )
 
@@ -316,8 +326,7 @@ def main():
             print(f"Created briefing #{briefing['id']} with {len(briefing['payload']['news'])} news items")
         except Exception as error:
             print(f"Live news collection failed: {error}")
-            data = runtime.default_input
-            runtime.service.create_briefing([], data["festivals"], data["request"], data["analogs"])
+    runtime.ensure_verified_snapshot()
     server = BoundedThreadingHTTPServer(
         (args.host, args.port),
         build_handler(runtime, access_token=access_token, allowed_hosts=allowed_hosts),

@@ -1,0 +1,81 @@
+{
+  "verified_at": "2027-01-02T14:33:00+09:00",
+  "request": {
+    "region": "강원특별자치도",
+    "theme": "겨울 체험축제 운영 벤치마킹",
+    "target_audience": "미정",
+    "capacity_per_session": 0,
+    "sessions": 0
+  },
+  "festivals": [
+    {
+      "festival_id": "pyeongchang-trout-2027",
+      "name": "평창송어축제",
+      "start_date": "2027-01-08",
+      "end_date": "2027-02-09",
+      "venue": "평창군 진부면 오대천 일원",
+      "address": "강원특별자치도 평창군 진부면",
+      "organizer": "평창송어축제위원회",
+      "source_url": "https://festival700.or.kr/",
+      "source_type": "official_verified",
+      "documents": [{"title": "평창송어축제위원회 개장 안내 (2026-12-31)", "url": "https://festival700.or.kr/board/view?bo_board=notice&bo_no=72&bo_view=view"}],
+      "description": "1월 8일 개장 예정. 위원회는 결빙 상태에 따라 입장이 제한될 수 있다고 안내했다.",
+      "planning_note": "결빙 상태와 입장 제한을 개장 직전 재확인하고, 예약제 체험과 현장 발권 체험을 구분해 안내한다."
+    },
+    {
+      "festival_id": "hongcheon-frozen-2027",
+      "name": "홍천강 꽁꽁축제",
+      "start_date": "2027-01-08",
+      "end_date": "2027-01-24",
+      "venue": "홍천강변주차장 일원",
+      "address": "강원특별자치도 홍천군 홍천읍 신장대리 85 인근",
+      "organizer": "홍천군 · 홍천문화재단",
+      "source_url": "https://www.hongcheon.go.kr/tour/selectBbsNttView.do?bbsNo=165&key=2044&nttNo=148043",
+      "source_type": "official_verified",
+      "description": "얼음·부교·가족 실내낚시를 운영할 예정이다. 군은 기상에 따라 얼음낚시터와 썰매장이 중단될 수 있다고 안내했다.",
+      "planning_note": "가족 실내낚시터 3곳→5곳 확대 사례를 참고해 기상 악화 시 실내 대체 동선과 수용 기준을 검토한다."
+    },
+    {
+      "festival_id": "hwacheon-sancheoneo-2027",
+      "name": "얼음나라화천 산천어축제",
+      "start_date": "2027-01-09",
+      "end_date": "2027-01-31",
+      "venue": "화천읍 화천천 일원",
+      "address": "강원특별자치도 화천군 화천읍",
+      "organizer": "화천군 · 재단법인 나라",
+      "source_url": "https://www.narafestival.com/01_icenara/?wr_id=4",
+      "source_type": "official_verified",
+      "description": "1월 9~31일은 본축제 기간이다. 선등거리·실내얼음조각광장의 운영 기간은 본축제와 다르다.",
+      "planning_note": "본행사와 상설·연계 프로그램의 날짜를 분리 표기하고, 얼음낚시 예약·현장 발권 대기 동선을 구분한다."
+    }
+  ],
+  "news": [
+    {
+      "title": "평창송어축제 1월 8일 개막 예정…가족여행 준비는 언제부터",
+      "source": "강릉뉴스",
+      "published_at": "2026-12-23T13:11:00+09:00",
+      "link": "https://www.gangneungnews.kr/news/articleView.html?idxno=71301",
+      "related_festival_ids": ["pyeongchang-trout-2027"],
+      "related_festivals": ["평창송어축제"],
+      "summary": "1월 8일부터 2월 9일까지 오대천에서 열릴 예정이며, 날씨와 결빙에 따라 개막과 체험 운영이 변경될 수 있다."
+    },
+    {
+      "title": "‘인삼 송어’ 잡으러 홍천으로…‘꽁꽁축제’ 2027년 1월 8일 개막",
+      "source": "세계일보",
+      "published_at": "2026-12-21T17:37:35+09:00",
+      "link": "https://www.segye.com/newsView/20261221515645",
+      "related_festival_ids": ["hongcheon-frozen-2027"],
+      "related_festivals": ["홍천강 꽁꽁축제"],
+      "summary": "1월 8~24일 홍천강변주차장 일원에서 개최 예정이다. 가족 실내낚시터를 3곳에서 5곳으로 확대한다."
+    },
+    {
+      "title": "2027 화천 산천어축제 1월 9일 개막…얼음낚시 예약은 언제부터?",
+      "source": "강릉뉴스",
+      "published_at": "2026-12-16T14:41:00+09:00",
+      "link": "https://www.gangneungnews.kr/news/articleView.html?idxno=71065",
+      "related_festival_ids": ["hwacheon-sancheoneo-2027"],
+      "related_festivals": ["얼음나라화천 산천어축제"],
+      "summary": "1월 9~31일 화천천 일원에서 산천어 얼음낚시 등을 운영할 예정이며 결빙 상태에 따라 운영이 달라질 수 있다."
+    }
+  ]
+}

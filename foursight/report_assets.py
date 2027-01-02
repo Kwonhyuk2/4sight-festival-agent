@@ -1,3 +1,4 @@
+import re
 import sys
 from pathlib import Path
 
@@ -28,6 +29,21 @@ REPORT_IMAGES = (
         "source": "https://commons.wikimedia.org/wiki/File:Seoul_Lantern_Festival_2014.jpg",
     },
 )
+
+
+def festival_reference_photo(name):
+    """Match curated photos of the same festival, not similar-looking events."""
+    normalized = re.sub(r"[\s·-]+", "", str(name or ""))
+    normalized = re.sub(r"^(?:19|20)\d{2}년?", "", normalized)
+    index = {
+        "안동탈춤축제": 0, "안동국제탈춤페스티벌": 0,
+        "진주남강유등축제": 1, "서울빛초롱축제": 2,
+    }.get(normalized)
+    if index is not None:
+        asset = REPORT_IMAGES[index]
+        if report_asset_path(asset["filename"]).is_file():
+            return asset
+    return None
 
 
 def report_asset_path(filename: str) -> Path:
