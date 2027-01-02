@@ -298,6 +298,11 @@ class DesktopAppTest(unittest.TestCase):
         self.assertEqual(self.window.approval_festival_table.rowCount(), 3)
         self.assertGreater(self.window.approval_news_table.height(), 100)
 
+    def test_actual_participation_card_matches_neighboring_evidence_cards(self):
+        actuals = self.window.approval_kpi_actuals
+        news = self.window.approval_kpi_news
+        self.assertEqual(actuals.styleSheet(), news.styleSheet())
+
     def test_approval_workspace_allows_multiple_candidates_and_opens_related_sources(self):
         self.window.navigation.setCurrentRow(1)
         self.window.refresh_state()
@@ -518,6 +523,24 @@ class DesktopAppTest(unittest.TestCase):
             ["complete", "complete", "complete", "complete", "current"],
         )
         self.assertTrue(all(not icon.pixmap().isNull() for icon in self.window.pipeline_icons))
+
+    def test_pipeline_numbers_and_connectors_fit_minimum_window(self):
+        self.window.resize(1180, 720)
+        self.window.show()
+        self.app.processEvents()
+        flow = self.window.findChild(QWidget, "agent-workflow")
+        assert flow is not None
+        stages = self.window.pipeline_stages
+        numbers = [label.text() for stage in stages
+                   for label in stage.findChildren(QLabel, "pipeline-step-number")]
+        self.assertEqual(numbers, ["01", "02", "03", "04", "05"])
+        links = flow.findChildren(QWidget, "pipeline-connector")
+        self.assertEqual(len(links), 4)
+        for left, link, right in zip(stages, links, stages[1:]):
+            self.assertTrue(link.isVisible())
+            self.assertLess(left.geometry().right(), link.x())
+            self.assertLess(link.geometry().right(), right.x())
+        self.assertLess(stages[-1].geometry().right(), flow.width())
 
     def test_evidence_flow_counts_only_usable_program_attendance_records(self):
         data = self.runtime.default_input

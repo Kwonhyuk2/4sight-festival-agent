@@ -163,6 +163,22 @@ class KpiCard(QFrame):
         layout.addWidget(self.value_label)
 
 
+class PipelineConnector(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("pipeline-connector")
+        self.setFixedSize(22, 14)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor(MUTED), 1.4, Qt.PenStyle.DashLine))
+        painter.drawLine(QPointF(1, 7), QPointF(19, 7))
+        painter.setPen(QPen(QColor(MUTED), 1.4))
+        painter.drawLine(QPointF(16, 4), QPointF(20, 7))
+        painter.drawLine(QPointF(20, 7), QPointF(16, 10))
+
+
 class DemandRangePlot(pg.PlotWidget):
     """Decision plot combining actual records, forecast range, and capacity."""
 
@@ -523,16 +539,26 @@ class FourSightDesktopWindow(QMainWindow):
         )
         self.pipeline_stages = []
         self.pipeline_icons = []
+        self.pipeline_numbers = []
         self.pipeline_titles = []
         self.pipeline_agents = []
         for index, (icon_name, label, agent) in enumerate(stages):
             stage = QFrame()
             stage.setProperty("state", "pending")
             box = QHBoxLayout(stage)
-            box.setContentsMargins(11, 9, 11, 9)
+            box.setContentsMargins(8, 7, 8, 7)
+            box.setSpacing(7)
+            marker = QVBoxLayout()
+            marker.setSpacing(2)
+            number = QLabel(f"{index + 1:02d}")
+            number.setObjectName("pipeline-step-number")
+            number.setFixedSize(22, 15)
+            number.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            marker.addWidget(number)
             icon = QLabel()
-            icon.setPixmap(qta.icon(icon_name, color=MUTED).pixmap(18, 18))
-            box.addWidget(icon)
+            icon.setPixmap(qta.icon(icon_name, color=MUTED).pixmap(14, 14))
+            marker.addWidget(icon, 0, Qt.AlignmentFlag.AlignHCenter)
+            box.addLayout(marker)
             copy = QVBoxLayout()
             copy.setSpacing(1)
             top = QLabel(label)
@@ -542,13 +568,12 @@ class FourSightDesktopWindow(QMainWindow):
             box.addLayout(copy)
             self.pipeline_stages.append(stage)
             self.pipeline_icons.append(icon)
+            self.pipeline_numbers.append(number)
             self.pipeline_titles.append(top)
             self.pipeline_agents.append(sub)
             layout.addWidget(stage, 1)
             if index < len(stages) - 1:
-                connector = QLabel("•••")
-                connector.setStyleSheet(f"color:{BORDER};font-size:8px;letter-spacing:1px;")
-                layout.addWidget(connector)
+                layout.addWidget(PipelineConnector(), 0, Qt.AlignmentFlag.AlignVCenter)
         self._update_pipeline(False, has_briefing=False)
         return frame
 
@@ -570,7 +595,12 @@ class FourSightDesktopWindow(QMainWindow):
                 f"QFrame{{background:{background};border:1px solid {border};border-radius:9px;}}"
                 "QLabel{background:transparent;border:none;}"
             )
-            self.pipeline_icons[index].setPixmap(qta.icon(icons[index], color=icon_color).pixmap(18, 18))
+            self.pipeline_icons[index].setPixmap(qta.icon(icons[index], color=icon_color).pixmap(14, 14))
+            self.pipeline_numbers[index].setStyleSheet(
+                f"QLabel#pipeline-step-number{{background:{FOCUS if state == 'current' else SURFACE};"
+                f"color:{GREEN_DARK};border:1px solid {FOCUS if state == 'current' else BORDER};"
+                "border-radius:4px;font-size:9px;font-weight:800;}"
+            )
             self.pipeline_titles[index].setStyleSheet(f"color:{color};font-weight:800;font-size:11px;")
             self.pipeline_agents[index].setStyleSheet(
                 f"color:{ON_NAVY_TEXT if state == 'current' else MUTED};font-size:8px;"
@@ -775,7 +805,7 @@ class FourSightDesktopWindow(QMainWindow):
         kpis = QHBoxLayout()
         self.approval_kpi_news = KpiCard("수집 뉴스", "fa5s.newspaper")
         self.approval_kpi_festivals = KpiCard("공공 축제·행사", "fa5s.map-marked-alt")
-        self.approval_kpi_actuals = KpiCard("실제 참여 근거", "fa5s.clipboard-check", AMBER)
+        self.approval_kpi_actuals = KpiCard("실제 참여 근거", "fa5s.clipboard-check")
         self.approval_kpi_capacity = KpiCard("검토 운영 정원", "fa5s.users", "#405875", priority="primary")
         for card in (
             self.approval_kpi_capacity,
