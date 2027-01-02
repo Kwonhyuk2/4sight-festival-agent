@@ -2,6 +2,18 @@
 
 4Sight v0.5 includes the following open-source components in its native desktop bundle.
 
+## Calendar thumbnail references
+
+The references below identify optional thumbnails used in local previews only. These image files are not included in the public repository or its builds. The original images remain subject to the source's terms; no open redistribution license is asserted for them.
+
+- 2026 어천절 대제전, 현장 사진: [고향신문](https://m.ghcyy.kr/view.php?idx=20142).
+- 2026 S1472 어린이주간, 공식 포스터: [관악문화재단](https://gfac.or.kr/site/main/performance/FESTIVAL/view/310).
+- 2026 관악 책빵축제, 현장 사진: [관악문화재단](https://gfac.or.kr/site/main/content/festival_spring01_2026?tab=01&tab2=01).
+- 2026 D.FESTA 거리공연축제, 공식 홍보 이미지: [한국소극장협회](https://www.d-festa.com/).
+- 2026 평창송어축제, 현장 사진: 평창군 제공, [뉴시스 보도](https://www.newsis.com/view/NISX20260109_0003471572).
+- 2026 홍천강 꽁꽁축제, 현장 사진: 신미식, [홍천문화재단 사진공모전](https://www.hccf.or.kr/Home/H40000/H40500/H40504/boardView?board_key=2305&page=1).
+- 2026 얼음나라화천 산천어축제, 현장 사진: 김진환, [뉴스1](https://www.news1.kr/society/general-society/6035053).
+
 ## QtAwesome 1.4.2
 
 - Project: https://github.com/spyder-ide/qtawesome

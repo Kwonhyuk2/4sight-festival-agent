@@ -426,9 +426,13 @@ def festival_thumbnail(photo):
     painter.setClipPath(clip)
     source = QPixmap(str(report_asset_path(photo["filename"]))) if photo else QPixmap()
     if not source.isNull():
-        crop = source.scaled(canvas.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+        fit = photo.get("fit")
+        if fit:
+            painter.fillRect(bounds, QColor("#101C36"))
+        crop = source.scaled(canvas.size(), Qt.AspectRatioMode.KeepAspectRatio if fit else Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                              Qt.TransformationMode.SmoothTransformation)
-        painter.drawPixmap((176 - crop.width()) // 2, (104 - crop.height()) // 2, crop)
+        y = 0 if photo.get("align_top") else (104 - crop.height()) // 2
+        painter.drawPixmap((176 - crop.width()) // 2, y, crop)
     else:
         QSvgRenderer(FESTIVAL_ILLUSTRATION).render(painter, bounds)
     painter.end()
@@ -489,7 +493,7 @@ class FourSightDesktopWindow(QMainWindow):
             ("fa5s.file-alt", "승인 기획서"),
             ("fa5s.cog", "기준정보 설정"),
             ("fa5s.users-cog", "팀 R&R"),
-            ("fa5s.tasks", "발표 WBS"),
+            ("fa5s.tasks", "캡스톤 WBS"),
         )
         for icon_name, label in nav_items:
             self.navigation.addTab(qta.icon(icon_name, color=ON_NAVY_TEXT), label.replace("&", "&&"))
@@ -1324,8 +1328,11 @@ class FourSightDesktopWindow(QMainWindow):
         mark.setObjectName("festival-thumbnail")
         mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
         mark.setFixedSize(88, 52)
-        photo = festival_reference_photo(row.get("name"))
-        caption = f"과거 참고 사진: {photo['label']} · {photo['photographer']} · {photo['license']}" if photo else "축제 분위기 일러스트 · 실제 행사 사진 아님"
+        photo = festival_reference_photo(row.get("name"), start.isoformat())
+        kind = photo.get("kind", "과거 참고 사진") if photo else "일러스트"
+        caption = " · ".join((kind, photo["label"], photo["photographer"])) if photo else "축제 분위기 일러스트 · 실제 행사 사진 아님"
+        if photo and photo.get("license"):
+            caption += f" · {photo['license']}"
         mark.setPixmap(festival_thumbnail(photo))
         mark.setToolTip(caption)
         mark.setAccessibleName(caption)
@@ -1341,7 +1348,7 @@ class FourSightDesktopWindow(QMainWindow):
             label.setMinimumWidth(0)
             label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
             text.addWidget(label)
-        image_kind = QLabel("과거 참고 사진" if photo else "일러스트")
+        image_kind = QLabel(kind)
         image_kind.setStyleSheet(f"color:{MUTED};font-size:10px;")
         text.addWidget(image_kind)
         name.setStyleSheet(f"color:{INK};font-size:13px;font-weight:850;")
@@ -1383,14 +1390,16 @@ class FourSightDesktopWindow(QMainWindow):
         self.calendar_selected_row = festival
         self.calendar_add_candidate.setEnabled(self._calendar_candidate_check() is not None)
         self.calendar_detail_title.setText(festival.get("name") or "이름 없는 축제")
-        photo = festival_reference_photo(festival.get("name"))
+        date_range = festival_date_range(festival)
+        photo = festival_reference_photo(festival.get("name"), date_range[0].isoformat() if date_range else None)
         self.calendar_photo_credit.setVisible(photo is not None)
         if photo:
+            credits = [photo.get("kind", "과거 참고 사진"), photo["label"], photo["photographer"]]
+            if photo.get("license"):
+                credits.append(photo["license"])
             self.calendar_photo_credit.setText(
-                f'과거 참고 사진 · {escape(photo["label"])} · {escape(photo["photographer"])} · '
-                f'{escape(photo["license"])} · <a href="{escape(photo["source"])}">사진 원문</a>'
+                f'{escape(" · ".join(credits))} · <a href="{escape(photo["source"])}">이미지 출처</a>'
             )
-        date_range = festival_date_range(festival)
         period = (
             f"{date_range[0].isoformat()} ~ {date_range[1].isoformat()}"
             if date_range

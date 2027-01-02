@@ -10,6 +10,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QDate, QPoint, Qt, QUrl
+from PySide6.QtGui import QColor, QImage
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import QApplication, QCalendarWidget, QComboBox, QLabel, QTextBrowser, QWidget
 
@@ -17,6 +18,7 @@ from foursight.app import Runtime
 from foursight.desktop import APP_STYLE, FourSightDesktopWindow, ensure_demo_briefing
 from foursight.desktop_calendar import FestivalCalendarWidget
 from foursight.desktop_theme import ACCENT, CANVAS, NAVY, SURFACE
+from foursight.report_assets import CALENDAR_EDITION_IMAGES, report_asset_path
 
 
 class DesktopAppTest(unittest.TestCase):
@@ -108,7 +110,7 @@ class DesktopAppTest(unittest.TestCase):
         self.assertEqual(self.window.page_title.text(), "대화형 축제 오케스트레이터")
         self.assertEqual(
             [self.window.navigation.tabText(index).replace("&&", "&") for index in range(6)],
-            ["오케스트레이터", "축제 탐색·승인", "승인 기획서", "기준정보 설정", "팀 R&R", "발표 WBS"],
+            ["오케스트레이터", "축제 탐색·승인", "승인 기획서", "기준정보 설정", "팀 R&R", "캡스톤 WBS"],
         )
         self.assertTrue(all(not self.window.navigation.tabIcon(index).isNull() for index in range(6)))
         self.assertFalse(self.window.refresh_button.icon().isNull())
@@ -610,6 +612,83 @@ class DesktopAppTest(unittest.TestCase):
         self.assertIn("CC BY-SA 2.0", photos["서울빛초롱축제"])
         self.assertIn("2014", photos["서울빛초롱축제"])
         self.assertIn("일러스트", photos["다른 축제"])
+
+    def _use_calendar_photo_fixtures(self):
+        # Keep tests independent of editorial photos that are not redistributed.
+        folder = Path(self.tempdir.name) / "calendar-photo-fixtures"
+        folder.mkdir()
+        names = sorted({asset["filename"] for asset in CALENDAR_EDITION_IMAGES.values()})
+        for index, name in enumerate(names):
+            pixels = QImage(48, 30, QImage.Format.Format_RGB32)
+            pixels.fill(QColor.fromHsv((index * 41) % 360, 220, 200))
+            self.assertTrue(pixels.save(str(folder / name)))
+
+        def photo_path(name):
+            return folder / name if name in names else report_asset_path(name)
+
+        for target in ("foursight.report_assets.report_asset_path", "foursight.desktop.report_asset_path"):
+            override = patch(target, photo_path)
+            override.start()
+            self.addCleanup(override.stop)
+
+    def test_calendar_cards_use_an_image_of_the_matching_edition(self):
+        self._use_calendar_photo_fixtures()
+        events = [
+            ("어천절 대제전", "2026-05-01", "현장 사진"),
+            ("2026 S1472 어린이주간", "2026-05-09", "공식 포스터"),
+            ("2026 관악책빵축제", "2026-05-09", "현장 사진"),
+            ("2026 D.FESTA 대학로 거리공연축제", "2026-05-16", "공식 포스터"),
+            ("어천절 대제전", "2026-05-22", "일러스트"),
+        ]
+        calendar = self.window.calendar_widget
+        calendar.set_festivals([{"name": name, "start_date": start} for name, start, _ in events])
+        calendar.set_period(date(2026, 5, 1), date(2026, 5, 31))
+        cards = self.window.calendar_result_list
+        expected = {(name, start): kind for name, start, kind in events}
+        seen = set()
+        self.assertEqual(cards.count(), len(expected))
+        for index in range(cards.count()):
+            item = cards.item(index)
+            row = item.data(Qt.ItemDataRole.UserRole)
+            card = cards.itemWidget(item)
+            assert card is not None
+            thumb = card.findChild(QLabel, "festival-thumbnail")
+            assert thumb is not None
+            self.assertIn(expected[(row["name"], row["start_date"])], thumb.toolTip())
+            self.assertFalse(thumb.pixmap().isNull())
+            image = thumb.pixmap().toImage()
+            seen.add(bytes(image.bits()))
+        self.assertEqual(len(seen), len(expected))
+
+    def test_verified_winter_cards_show_distinct_attributed_prior_edition_photos(self):
+        self._use_calendar_photo_fixtures()
+        self.runtime.database.execute("UPDATE briefings SET created_at = ?", ("2026-12-31",))
+        self.runtime.ensure_verified_snapshot()
+        self.window.refresh_state()
+        calendar = self.window.calendar_widget
+        calendar.set_period(date(2027, 1, 1), date(2027, 1, 31))
+        cards = self.window.calendar_result_list
+        self.assertEqual(cards.count(), 3)
+        sources = {
+            "평창송어축제": "newsis.com",
+            "홍천강 꽁꽁축제": "hccf.or.kr",
+            "얼음나라화천 산천어축제": "news1.kr",
+        }
+        pixels = set()
+        for index in range(cards.count()):
+            item = cards.item(index)
+            row = item.data(Qt.ItemDataRole.UserRole)
+            card = cards.itemWidget(item)
+            assert card is not None
+            thumb = card.findChild(QLabel, "festival-thumbnail")
+            assert thumb is not None
+            self.assertIn("2026 현장 사진", thumb.toolTip())
+            self.assertFalse(thumb.pixmap().isNull())
+            image = thumb.pixmap().toImage()
+            pixels.add(bytes(image.bits()))
+            calendar.select_festival(row)
+            self.assertIn(sources[row["name"]], self.window.calendar_photo_credit.text())
+        self.assertEqual(len(pixels), 3)
 
     def test_calendar_and_results_fit_minimum_window(self):
         self.window.navigation.setCurrentIndex(1)
