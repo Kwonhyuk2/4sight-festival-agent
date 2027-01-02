@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QApplication, QCalendarWidget, QComboBox, QLabel, 
 from foursight.app import Runtime
 from foursight.desktop import APP_STYLE, FourSightDesktopWindow, ensure_demo_briefing
 from foursight.desktop_calendar import FestivalCalendarWidget
+from foursight.desktop_theme import ACCENT, CANVAS, NAVY, SURFACE
 
 
 class DesktopAppTest(unittest.TestCase):
@@ -274,6 +275,11 @@ class DesktopAppTest(unittest.TestCase):
             open_url.assert_called_once()
             opened = open_url.call_args.args[0].toLocalFile()
             self.assertEqual(Path(opened), self.window.team_role_map_pdf_path)
+
+    def test_bundled_role_map_palette_matches_desktop_theme(self):
+        html = self.window.team_role_map_path.read_text(encoding="utf-8").lower()
+        for name, color in (("paper", CANVAS), ("surface", SURFACE), ("accent", ACCENT), ("accent-deep", NAVY)):
+            self.assertIn(f"--{name}: {color.lower()};", html)
 
     def test_approval_workspace_is_a_review_dashboard_not_a_single_chart(self):
         self.window.navigation.setCurrentRow(1)
