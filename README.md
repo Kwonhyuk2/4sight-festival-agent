@@ -2,6 +2,8 @@
 
 대화형 오케스트레이터를 첫 화면으로 사용하는 지역 축제 기획 Agent 앱입니다. 사용자의 요청을 받은 오케스트레이터가 뉴스·행사 수집, 수요예측, 제약검증, 승인, 기획서 생성 단계를 연결합니다.
 
+**[최신 설치팩 다운로드](https://github.com/Kwonhyuk2/4sight-festival-agent/releases/latest)** · [Windows 설치 가이드](INSTALL_WINDOWS.md) · [macOS 설치 가이드](docs/INSTALL_MACOS.md)
+
 ## 핵심 흐름
 
 ```text
@@ -28,10 +30,10 @@ GitHub Actions는 macOS `.app`, Windows `.exe` 폴더, Linux 실행 번들을 �
 
 ### 설치 가이드
 
-- [Windows 설치 가이드](docs/INSTALL_WINDOWS.md)
+- [Windows 설치 가이드](INSTALL_WINDOWS.md)
 - [macOS 설치 가이드](docs/INSTALL_MACOS.md)
 
-GitHub Actions의 Windows·macOS 다운로드 ZIP에는 해당 운영체제용 설치 가이드가 함께 포함됩니다.
+배포 ZIP에는 해당 운영체제용 설치 가이드가 함께 포함됩니다. Windows는 x64용이며, macOS는 Apple Silicon용과 Intel용 중 자신의 Mac에 맞는 파일을 받으세요.
 
 ### 소스에서 네이티브 앱 실행
 

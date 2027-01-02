@@ -4,15 +4,14 @@
 
 - 운영체제: macOS 13 이상 권장
 - 권장 화면: 1280×720 이상
-- Apple Silicon과 Intel용 앱은 GitHub Actions의 해당 macOS 빌드 환경에 따라 제공됩니다.
+- **이 Mac에 관하여**에서 `칩: Apple M…`이 표시되면 Apple Silicon용, `프로세서: Intel…`이 표시되면 Intel용을 받습니다.
 - Python을 별도로 설치할 필요가 없습니다.
 
 ## 2. 다운로드
 
-1. 4Sight GitHub 저장소의 **Actions** 탭을 엽니다.
-2. 최신 `CI` 실행 중 모든 검사가 통과한 실행을 선택합니다.
-3. 화면 아래 **Artifacts**에서 `4Sight-macOS`를 내려받습니다.
-4. ZIP 파일의 압축을 풉니다.
+1. [4Sight 최신 GitHub Release](https://github.com/Kwonhyuk2/4sight-festival-agent/releases/latest)의 **Assets**를 엽니다.
+2. Mac에 맞는 `4Sight-macOS-AppleSilicon.zip` 또는 `4Sight-macOS-Intel.zip`을 받습니다. **Source code (zip)**은 설치팩이 아닙니다.
+3. ZIP 파일의 압축을 풉니다.
 
 ## 3. 설치와 첫 실행
 
@@ -31,7 +30,7 @@
 ## 4. 업데이트
 
 1. 4Sight를 종료합니다.
-2. GitHub Actions에서 최신 `4Sight-macOS`를 다시 내려받습니다.
+2. GitHub Releases에서 현재 Mac에 맞는 최신 ZIP을 내려받습니다.
 3. 새 `4Sight.app`으로 응용 프로그램 폴더의 기존 앱을 교체합니다.
 
 사용자 데이터는 앱 내부가 아니라 다음 위치에 저장되므로, 앱을 교체해도 일반적으로 유지됩니다.

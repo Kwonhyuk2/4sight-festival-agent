@@ -45,7 +45,9 @@ jobs:
           - os: windows-2022
             artifact: 4Sight-Windows
           - os: macos-15-intel
-            artifact: 4Sight-macOS
+            artifact: 4Sight-macOS-Intel
+          - os: macos-15
+            artifact: 4Sight-macOS-AppleSilicon
     runs-on: ${{ matrix.os }}
     env:
       QT_QPA_PLATFORM: offscreen
@@ -87,16 +89,17 @@ jobs:
           mkdir -p dist/4Sight-macOS
           ditto dist/4Sight.app dist/4Sight-macOS/4Sight.app
           cp docs/INSTALL_MACOS.md dist/4Sight-macOS/INSTALL_MACOS.md
-          ditto -c -k --sequesterRsrc --keepParent dist/4Sight-macOS dist/4Sight-macOS.zip
+          archive="dist/${{ matrix.artifact }}.zip"
+          ditto -c -k --sequesterRsrc --keepParent dist/4Sight-macOS "$archive"
           mkdir -p "$RUNNER_TEMP/4sight-archive-smoke"
-          ditto -x -k dist/4Sight-macOS.zip "$RUNNER_TEMP/4sight-archive-smoke"
+          ditto -x -k "$archive" "$RUNNER_TEMP/4sight-archive-smoke"
           test -f "$RUNNER_TEMP/4sight-archive-smoke/4Sight-macOS/INSTALL_MACOS.md"
           "$RUNNER_TEMP/4sight-archive-smoke/4Sight-macOS/4Sight.app/Contents/MacOS/4Sight"
       - name: Archive and verify Windows download
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          Copy-Item docs/INSTALL_WINDOWS.md dist/4Sight/INSTALL_WINDOWS.md
+          Copy-Item INSTALL_WINDOWS.md dist/4Sight/INSTALL_WINDOWS.md
           Compress-Archive -Path dist\4Sight -DestinationPath dist\4Sight-Windows.zip
           New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\4sight-archive-smoke" | Out-Null
           Expand-Archive -Path dist\4Sight-Windows.zip -DestinationPath "$env:RUNNER_TEMP\4sight-archive-smoke"
@@ -115,7 +118,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: dist/4Sight-macOS.zip
+          path: dist/${{ matrix.artifact }}.zip
           if-no-files-found: error
       - name: Upload Windows archive
         if: runner.os == 'Windows'

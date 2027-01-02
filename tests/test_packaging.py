@@ -32,7 +32,9 @@ class PackagingPortabilityTest(unittest.TestCase):
         self.assertIn("ditto -c -k --sequesterRsrc --keepParent", workflow)
         self.assertIn("Compress-Archive", workflow)
         self.assertIn("path: dist/4Sight-Linux.tar.gz", workflow)
-        self.assertIn("path: dist/4Sight-macOS.zip", workflow)
+        self.assertIn("- os: macos-15\n            artifact: 4Sight-macOS-AppleSilicon", workflow)
+        self.assertIn("- os: macos-15-intel\n            artifact: 4Sight-macOS-Intel", workflow)
+        self.assertIn("path: dist/${{ matrix.artifact }}.zip", workflow)
         self.assertIn("path: dist/4Sight-Windows.zip", workflow)
         self.assertNotIn("path: dist/4Sight\n", workflow)
         self.assertNotIn("path: dist/4Sight.app\n", workflow)
@@ -40,13 +42,13 @@ class PackagingPortabilityTest(unittest.TestCase):
     def test_windows_and_macos_downloads_include_install_guides(self):
         root = Path(__file__).resolve().parents[1]
         workflow = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-        windows = (root / "docs" / "INSTALL_WINDOWS.md").read_text(encoding="utf-8")
+        windows = (root / "INSTALL_WINDOWS.md").read_text(encoding="utf-8")
         macos = (root / "docs" / "INSTALL_MACOS.md").read_text(encoding="utf-8")
         self.assertIn("SmartScreen", windows)
         self.assertIn("%APPDATA%\\4Sight", windows)
         self.assertIn("Control-클릭", macos)
         self.assertIn("Apple Developer ID 공증", macos)
-        self.assertIn("docs/INSTALL_WINDOWS.md", workflow)
+        self.assertIn("Copy-Item INSTALL_WINDOWS.md dist/4Sight/INSTALL_WINDOWS.md", workflow)
         self.assertIn("docs/INSTALL_MACOS.md", workflow)
         self.assertIn("4Sight-macOS/INSTALL_MACOS.md", workflow)
 
