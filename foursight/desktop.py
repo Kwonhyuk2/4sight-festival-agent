@@ -7,7 +7,7 @@ from typing import Any, Dict, Optional
 import qtawesome as qta
 import pyqtgraph as pg
 from PySide6.QtCore import QObject, QPointF, QRunnable, QRectF, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPen, QTextDocument
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter, QPen, QPixmap, QTextDocument
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from PySide6.QtWidgets import (
     QApplication,
@@ -110,8 +110,7 @@ PRESENTATION_WBS = (
 APP_STYLE = f"""
 QMainWindow, QWidget#app-root {{ background: {CANVAS}; color: {INK}; }}
 QFrame#sidebar {{ background: {GREEN_DARK}; border: none; }}
-QLabel#brand {{ color: white; font-size: 30px; font-weight: 800; }}
-QLabel#brand-sub {{ color: {ON_NAVY_MUTED}; font-size: 10px; font-weight: 700; letter-spacing: 2px; }}
+
 QListWidget#navigation {{ background: transparent; border: none; color: {ON_NAVY_TEXT}; outline: none; font-size: 14px; }}
 QListWidget#navigation::item {{ padding: 15px 14px; margin: 3px 10px; border-left: 3px solid transparent; border-radius: 6px; }}
 QListWidget#navigation::item:selected {{ background: {GREEN}; border-left-color: {FOCUS}; color: white; font-weight: 700; }}
@@ -424,12 +423,17 @@ class FourSightDesktopWindow(QMainWindow):
         sidebar.setFixedWidth(235)
         side = QVBoxLayout(sidebar)
         side.setContentsMargins(18, 28, 18, 22)
-        brand = QLabel("4Sight")
-        brand.setObjectName("brand")
-        brand_sub = QLabel("FESTIVAL INTELLIGENCE")
-        brand_sub.setObjectName("brand-sub")
+        brand = QLabel()
+        brand.setObjectName("festiq-logo")
+        brand.setAccessibleName("FestiQ — Four perspectives, one decision")
+        logo = QPixmap(str(BRAND_DIR / "festiq-sidebar.png"))
+        if logo.isNull():
+            brand.setText("FestiQ")
+            brand.setStyleSheet(f"color:{SURFACE};font-size:30px;font-weight:800;")
+        else:
+            logo.setDevicePixelRatio(3)
+            brand.setPixmap(logo)
         side.addWidget(brand)
-        side.addWidget(brand_sub)
         side.addSpacing(30)
         self.navigation = QListWidget()
         self.navigation.setObjectName("navigation")

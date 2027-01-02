@@ -35,4 +35,4 @@ foursight-desktop = "foursight.desktop:main"
 include = ["foursight*"]
 
 [tool.setuptools.package-data]
-foursight = ["resources/web/*.html", "resources/data/*.json", "resources/report/*.jpg", "resources/brand/*.svg"]
+foursight = ["resources/web/*.html", "resources/data/*.json", "resources/report/*.jpg", "resources/brand/*.svg", "resources/brand/*.png"]

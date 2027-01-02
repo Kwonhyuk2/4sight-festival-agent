@@ -147,6 +147,20 @@ class DesktopAppTest(unittest.TestCase):
         self.assertNotIn("#B44932", APP_STYLE)
         self.assertNotIn("#B44932", self.window.event_condition_inputs["event_purpose"].styleSheet())
 
+    def test_festiq_logo_fits_sidebar_above_navigation(self):
+        self.window.resize(1180, 720)
+        self.window.show()
+        self.app.processEvents()
+        sidebar = self.window.findChild(QWidget, "sidebar")
+        assert sidebar is not None
+        logo = sidebar.findChild(QLabel, "festiq-logo")
+        assert logo is not None
+        self.assertEqual(logo.accessibleName(), "FestiQ — Four perspectives, one decision")
+        self.assertFalse(logo.pixmap().isNull())
+        self.assertTrue(logo.pixmap().hasAlphaChannel())
+        self.assertLess(logo.geometry().right(), sidebar.width())
+        self.assertLess(logo.geometry().bottom(), self.window.navigation.y())
+
     def test_conversation_orchestrator_dominates_main_workspace(self):
         self.window.navigation.setCurrentRow(0)
         self.window.resize(1440, 900)

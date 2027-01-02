@@ -9,6 +9,7 @@ BRAND_DIR = ROOT / "foursight/resources/brand"
 PACKAGE_DATA = [
     (str(ROOT / "foursight/resources/data/demo_input.json"), "foursight/resources/data"),
     (str(BRAND_DIR / "4sight.svg"), "foursight/resources/brand"),
+    (str(BRAND_DIR / "festiq-sidebar.png"), "foursight/resources/brand"),
     (str(BRAND_DIR / "chevron.svg"), "foursight/resources/brand"),
 ]
 PACKAGE_DATA += [
